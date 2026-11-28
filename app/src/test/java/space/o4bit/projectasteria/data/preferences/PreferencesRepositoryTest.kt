@@ -142,4 +142,9 @@ class PreferencesRepositoryTest {
     fun hyperdriveThreshold_defaultConstant_isOne() {
         assertEquals(1, BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_THRESHOLD_MINUTES)
     }
+
+    @Test
+    fun showSpaceNewsOnHome_defaultConstant_isTrue() {
+        assertTrue(BackgroundPreferencesRepository.DEFAULT_SHOW_SPACE_NEWS_ON_HOME)
+    }
 }

@@ -1,13 +1,12 @@
 package space.o4bit.projectasteria.widget
 
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -22,6 +21,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -47,8 +47,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,12 +68,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.AsteriaApplication
+import space.o4bit.projectasteria.analytics.AnalyticsEvents
+import space.o4bit.projectasteria.analytics.AnalyticsParams
+import space.o4bit.projectasteria.analytics.AnalyticsScreens
 import space.o4bit.projectasteria.data.preferences.SortingPreferencesRepository
 import space.o4bit.projectasteria.data.repository.LaunchRepository
+import space.o4bit.projectasteria.ui.components.AsteriaSearchBar
 import space.o4bit.projectasteria.ui.components.settings.ActionGlassButton
 import space.o4bit.projectasteria.ui.components.settings.AsteriaIcon
 import space.o4bit.projectasteria.ui.components.settings.AsteriaSettingsDivider
@@ -86,18 +87,15 @@ import space.o4bit.projectasteria.ui.components.settings.SettingsBottomPillDock
 import space.o4bit.projectasteria.ui.theme.ThemedApp
 
 class LaunchWidgetConfigActivity : ComponentActivity() {
+
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-        )
+        enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
-
         if (resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
@@ -107,27 +105,19 @@ class LaunchWidgetConfigActivity : ComponentActivity() {
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
-        setResult(
-            RESULT_CANCELED,
-            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-        )
-
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            finish()
-            return
-        }
+        val cancelResult = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        setResult(Activity.RESULT_CANCELED, cancelResult)
 
         val app = applicationContext as AsteriaApplication
+
         setContent {
             ThemedApp {
                 LaunchWidgetConfigScreen(
                     app = app,
                     appWidgetId = appWidgetId,
                     onSaveComplete = {
-                        setResult(
-                            RESULT_OK,
-                            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                        )
+                        val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                        setResult(Activity.RESULT_OK, resultValue)
                         finish()
                     },
                     onCancel = {
@@ -151,8 +141,12 @@ private fun LaunchWidgetConfigScreen(
     val launchDao = remember { app.database.launchDao() }
     val backgroundPrefs = remember { app.backgroundPreferences }
     val launchRepository = remember {
-        LaunchRepository(launchDao, SortingPreferencesRepository(app))
+        LaunchRepository(
+            launchDao = launchDao,
+            sortingPreferences = SortingPreferencesRepository(app)
+        )
     }
+
     val allLaunches by launchDao.getOldestLaunches().collectAsStateWithLifecycle(initialValue = emptyList())
     val selectedIds = remember { mutableStateListOf<String>() }
     var displayMode by remember {
@@ -161,19 +155,22 @@ private fun LaunchWidgetConfigScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
 
-    val launchMap = remember(allLaunches) { allLaunches.associateBy { it.id } }
-
     LaunchedEffect(Unit) {
+        app.analyticsTracker.logScreenView(AnalyticsScreens.WIDGET_LAUNCH_CONFIG)
         val widgetIds = LaunchAppWidgetProvider.getWidgetLaunchIds(app, appWidgetId)
-        val initialIds = widgetIds.ifEmpty {
+        val initialIds = if (widgetIds.isNotEmpty()) {
+            widgetIds
+        } else {
             backgroundPrefs.orderedPinnedLaunchIds.first()
         }
         selectedIds.clear()
         selectedIds.addAll(initialIds)
-        if (launchDao.getOldestLaunches().first().isEmpty()) {
+
+        val existing = launchDao.getOldestLaunches().first()
+        if (existing.isEmpty()) {
             isRefreshing = true
             try {
-                launchRepository.refreshUpcomingLaunches(20)
+                launchRepository.refreshUpcomingLaunches(limit = 20)
             } catch (_: Exception) {
             } finally {
                 isRefreshing = false
@@ -181,22 +178,25 @@ private fun LaunchWidgetConfigScreen(
         }
     }
 
+    val launchMap = remember(allLaunches) { allLaunches.associateBy { it.id } }
     val selectedLaunches = remember(selectedIds.toList(), launchMap) {
         selectedIds.mapNotNull { launchMap[it] }
     }
+
     val filteredLaunches = remember(allLaunches, searchQuery) {
-        val query = searchQuery.trim().lowercase(Locale.ROOT)
-        if (query.isEmpty()) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) {
             allLaunches
         } else {
             allLaunches.filter { launch ->
-                launch.name.lowercase(Locale.ROOT).contains(query) ||
-                    (launch.providerName?.lowercase(Locale.ROOT)?.contains(query) == true) ||
-                    (launch.padName?.lowercase(Locale.ROOT)?.contains(query) == true) ||
-                    (launch.locationName?.lowercase(Locale.ROOT)?.contains(query) == true)
+                launch.name.lowercase().contains(q) ||
+                    (launch.providerName?.lowercase()?.contains(q) == true) ||
+                    (launch.padName?.lowercase()?.contains(q) == true) ||
+                    (launch.locationName?.lowercase()?.contains(q) == true)
             }
         }
     }
+
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
@@ -209,17 +209,6 @@ private fun LaunchWidgetConfigScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    ),
-                    navigationIcon = {
-                        IconButton(onClick = onCancel) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close"
-                            )
-                        }
-                    },
                     title = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +232,7 @@ private fun LaunchWidgetConfigScreen(
                                     } else {
                                         "${selectedIds.size} specific launches selected"
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -258,7 +247,7 @@ private fun LaunchWidgetConfigScreen(
                                     scope.launch {
                                         isRefreshing = true
                                         try {
-                                            launchRepository.refreshUpcomingLaunches(20)
+                                            launchRepository.refreshUpcomingLaunches(limit = 20)
                                         } catch (_: Exception) {
                                         } finally {
                                             isRefreshing = false
@@ -269,7 +258,7 @@ private fun LaunchWidgetConfigScreen(
                         ) {
                             if (isRefreshing) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp
                                 )
                             } else {
@@ -279,14 +268,25 @@ private fun LaunchWidgetConfigScreen(
                                 )
                             }
                         }
-                    }
+                        IconButton(onClick = onCancel) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                    )
                 )
             }
         ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(top = innerPadding.calculateTopPadding())
+                    .imePadding(),
                 contentAlignment = Alignment.TopCenter
             ) {
                 LazyColumn(
@@ -312,18 +312,17 @@ private fun LaunchWidgetConfigScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.Top
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     GlassButton(
                                         onClick = { displayMode = LaunchAppWidgetProvider.DISPLAY_MODE_MULTI },
-                                        modifier = Modifier.weight(1f),
-                                        isSelected = displayMode == LaunchAppWidgetProvider.DISPLAY_MODE_MULTI
+                                        isSelected = displayMode == LaunchAppWidgetProvider.DISPLAY_MODE_MULTI,
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            modifier = Modifier.padding(horizontal = 12.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.ViewAgenda,
@@ -332,11 +331,8 @@ private fun LaunchWidgetConfigScreen(
                                             )
                                             Text(
                                                 text = "Multi-Stack",
-                                                fontWeight = if (displayMode == LaunchAppWidgetProvider.DISPLAY_MODE_MULTI) {
-                                                    FontWeight.Bold
-                                                } else {
-                                                    FontWeight.Medium
-                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -344,13 +340,13 @@ private fun LaunchWidgetConfigScreen(
                                     }
                                     GlassButton(
                                         onClick = { displayMode = LaunchAppWidgetProvider.DISPLAY_MODE_SINGLE },
-                                        modifier = Modifier.weight(1f),
-                                        isSelected = displayMode == LaunchAppWidgetProvider.DISPLAY_MODE_SINGLE
+                                        isSelected = displayMode == LaunchAppWidgetProvider.DISPLAY_MODE_SINGLE,
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            modifier = Modifier.padding(horizontal = 12.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.ViewDay,
@@ -359,11 +355,8 @@ private fun LaunchWidgetConfigScreen(
                                             )
                                             Text(
                                                 text = "Single Focus",
-                                                fontWeight = if (displayMode == LaunchAppWidgetProvider.DISPLAY_MODE_SINGLE) {
-                                                    FontWeight.Bold
-                                                } else {
-                                                    FontWeight.Medium
-                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -383,9 +376,12 @@ private fun LaunchWidgetConfigScreen(
                                     action = {
                                         TextButton(
                                             onClick = { selectedIds.clear() },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Clear all")
+                                            Text(
+                                                text = "Clear all",
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
                                         }
                                     }
                                 )
@@ -414,20 +410,18 @@ private fun LaunchWidgetConfigScreen(
                                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = launch.name,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = listOfNotNull(
-                                                        launch.providerName,
-                                                        launch.locationName
-                                                    ).joinToString(" \u2022 "),
+                                                    text = listOfNotNull(launch.providerName, launch.statusName).joinToString(" • "),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
@@ -447,7 +441,7 @@ private fun LaunchWidgetConfigScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.KeyboardArrowUp,
                                                     contentDescription = "Move up",
-                                                    modifier = Modifier.size(20.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                             IconButton(
@@ -457,13 +451,13 @@ private fun LaunchWidgetConfigScreen(
                                                         selectedIds.add(index + 1, item)
                                                     }
                                                 },
-                                                enabled = index < selectedLaunches.lastIndex,
+                                                enabled = index < selectedIds.lastIndex,
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.KeyboardArrowDown,
                                                     contentDescription = "Move down",
-                                                    modifier = Modifier.size(20.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                             IconButton(
@@ -484,33 +478,11 @@ private fun LaunchWidgetConfigScreen(
                     }
 
                     item {
-                        OutlinedTextField(
+                        AsteriaSearchBar(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            placeholder = { Text("Search upcoming launches...") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = null
-                                )
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Clear,
-                                            contentDescription = "Clear search"
-                                        )
-                                    }
-                                }
-                            }
+                            placeholder = "Search upcoming launches...",
+                            searchContentDescription = null
                         )
                     }
 
@@ -520,8 +492,8 @@ private fun LaunchWidgetConfigScreen(
                                 title = "Available Launches (${filteredLaunches.size})",
                                 icon = Icons.Default.Search
                             )
-                            SectionCard {
-                                if (filteredLaunches.isEmpty()) {
+                            if (filteredLaunches.isEmpty()) {
+                                SectionCard {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -534,12 +506,14 @@ private fun LaunchWidgetConfigScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                } else {
+                                }
+                            } else {
+                                SectionCard {
                                     filteredLaunches.forEachIndexed { index, launch ->
                                         if (index > 0) {
                                             AsteriaSettingsDivider()
                                         }
-                                        val isSelected = selectedIds.contains(launch.id)
+                                        val isSelected = launch.id in selectedIds
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -550,40 +524,43 @@ private fun LaunchWidgetConfigScreen(
                                                         selectedIds.add(launch.id)
                                                     }
                                                 }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Checkbox(
                                                 checked = isSelected,
                                                 onCheckedChange = { checked ->
                                                     if (checked) {
-                                                        if (!selectedIds.contains(launch.id)) {
-                                                            selectedIds.add(launch.id)
-                                                        }
+                                                        if (launch.id !in selectedIds) selectedIds.add(launch.id)
                                                     } else {
                                                         selectedIds.remove(launch.id)
                                                     }
                                                 }
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(Modifier.width(10.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = launch.name,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Medium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                Text(
-                                                    text = listOfNotNull(
-                                                        launch.providerName,
-                                                        launch.locationName
-                                                    ).joinToString(" \u2022 "),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                val details = listOfNotNull(
+                                                    launch.providerName,
+                                                    launch.padName,
+                                                    launch.statusName
+                                                ).joinToString(" • ")
+                                                if (details.isNotEmpty()) {
+                                                    Text(
+                                                        text = details,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -602,31 +579,35 @@ private fun LaunchWidgetConfigScreen(
                 ActionGlassButton(
                     onClick = { selectedIds.clear() },
                     icon = Icons.Default.Close,
-                    contentDescription = "Clear selection",
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                    contentDescription = "Clear selection"
                 )
             }
             GlassButton(
                 onClick = {
-                    val finalIds = selectedIds.toList()
                     scope.launch {
+                        val finalIds = selectedIds.toList()
                         LaunchAppWidgetProvider.setWidgetLaunchIds(app, appWidgetId, finalIds)
                         LaunchAppWidgetProvider.setWidgetDisplayMode(app, appWidgetId, displayMode)
                         backgroundPrefs.setPinnedLaunches(finalIds)
                         LaunchAppWidgetProvider.updateSingleWidget(app, appWidgetId)
                         LaunchAppWidgetProvider.updateAllWidgets(app)
+                        app.analyticsTracker.logEvent(
+                            AnalyticsEvents.WIDGET_CONFIGURED,
+                            mapOf(
+                                AnalyticsParams.WIDGET_TYPE to "launch",
+                                AnalyticsParams.MODE to displayMode
+                            )
+                        )
                         onSaveComplete()
                     }
                 },
-                modifier = Modifier.weight(1f),
-                isSelected = true
+                isSelected = true,
+                modifier = Modifier.weight(1f)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
@@ -639,7 +620,8 @@ private fun LaunchWidgetConfigScreen(
                         } else {
                             "Apply ${selectedIds.size} Launches"
                         },
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

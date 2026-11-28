@@ -1,6 +1,8 @@
 package space.o4bit.projectasteria.data.local
 
+import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
@@ -105,7 +107,68 @@ class MigrationTest {
     }
 
     @Test
+    fun migration7To8_addsImageUrlAndResetsCache_whenColumnMissing() {
+        val cursor = mockk<Cursor>(relaxed = true)
+        every { cursor.getColumnIndex("name") } returns 1
+        every { cursor.moveToNext() } returnsMany listOf(true, true, false)
+        every { cursor.getString(1) } returnsMany listOf("id", "distanceLightYears")
+
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        every { db.query("PRAGMA table_info(celestial_bodies)") } returns cursor
+
+        assertEquals(7, ApodDatabase.MIGRATION_7_8.startVersion)
+        assertEquals(8, ApodDatabase.MIGRATION_7_8.endVersion)
+        ApodDatabase.MIGRATION_7_8.migrate(db)
+
+        verify(exactly = 1) {
+            db.execSQL("ALTER TABLE celestial_bodies ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''")
+            db.execSQL("DELETE FROM celestial_bodies")
+        }
+    }
+
+    @Test
+    fun migration7To8_isNoOp_whenImageUrlColumnAlreadyExists() {
+        val cursor = mockk<Cursor>(relaxed = true)
+        every { cursor.getColumnIndex("name") } returns 1
+        every { cursor.moveToNext() } returnsMany listOf(true, true, false)
+        every { cursor.getString(1) } returnsMany listOf("id", "imageUrl")
+
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        every { db.query("PRAGMA table_info(celestial_bodies)") } returns cursor
+
+        ApodDatabase.MIGRATION_7_8.migrate(db)
+
+        verify(exactly = 0) {
+            db.execSQL(any())
+        }
+    }
+
+    @Test
+    fun migration8To9_createsNewsArticlesTableAndIndices() {
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        assertEquals(8, ApodDatabase.MIGRATION_8_9.startVersion)
+        assertEquals(9, ApodDatabase.MIGRATION_8_9.endVersion)
+        ApodDatabase.MIGRATION_8_9.migrate(db)
+        verify(exactly = 1) {
+            db.execSQL(match { it.startsWith("CREATE TABLE IF NOT EXISTS `news_articles`") && it.contains("`cacheKey` TEXT NOT NULL") })
+            db.execSQL(match { it.contains("index_news_articles_contentType_publishedAtMillis") })
+            db.execSQL(match { it.contains("index_news_articles_isBookmarked") })
+        }
+    }
+
+    @Test
+    fun migration9To10_createsSatelliteElementsTable() {
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        assertEquals(9, ApodDatabase.MIGRATION_9_10.startVersion)
+        assertEquals(10, ApodDatabase.MIGRATION_9_10.endVersion)
+        ApodDatabase.MIGRATION_9_10.migrate(db)
+        verify(exactly = 1) {
+            db.execSQL(match { it.startsWith("CREATE TABLE IF NOT EXISTS `satellite_elements`") && it.contains("`noradId` INTEGER NOT NULL") })
+        }
+    }
+
+    @Test
     fun allMigrations_hasExpectedCount() {
-        assertEquals(8, ApodDatabase.ALL_MIGRATIONS.size)
+        assertEquals(11, ApodDatabase.ALL_MIGRATIONS.size)
     }
 }

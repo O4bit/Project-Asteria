@@ -60,9 +60,11 @@ extensions.configure<ApplicationExtension> {
             dimension = "store"
             applicationIdSuffix = ".foss"
             isDefault = true
+            buildConfigField("boolean", "ANALYTICS_ENABLED", "false")
         }
         create("play") {
             dimension = "store"
+            buildConfigField("boolean", "ANALYTICS_ENABLED", "true")
         }
     }
 
@@ -140,6 +142,10 @@ kotlin {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 aboutLibraries {
     export {
         prettyPrint.set(false)
@@ -202,11 +208,34 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
 
+    "playImplementation"(platform(libs.firebase.bom))
+    "playImplementation"(libs.firebase.analytics)
+    "playImplementation"(libs.firebase.crashlytics)
+
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(libs.androidx.room.testing)
+}
+
+val requestedTasks = gradle.startParameter.taskNames
+val isFossOnlyRequest = requestedTasks.isNotEmpty() && requestedTasks.all {
+    it.contains("foss", ignoreCase = true) && !it.contains("play", ignoreCase = true)
+}
+val hasPlayGoogleServicesConfig =
+    file("src/play/google-services.json").exists() || file("google-services.json").exists()
+
+if (hasPlayGoogleServicesConfig && !isFossOnlyRequest) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+    tasks.matching {
+        it.name.contains("Foss", ignoreCase = true) &&
+            (it.name.contains("GoogleServices", ignoreCase = true) ||
+                it.name.contains("Crashlytics", ignoreCase = true))
+    }.configureEach {
+        enabled = false
+    }
 }
 
 androidComponents {

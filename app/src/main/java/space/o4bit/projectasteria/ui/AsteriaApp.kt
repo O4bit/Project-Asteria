@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.Satellite
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Satellite
@@ -86,22 +88,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.AsteriaApplication
 import space.o4bit.projectasteria.R
+import space.o4bit.projectasteria.analytics.AnalyticsEvents
+import space.o4bit.projectasteria.analytics.AnalyticsParams
+import space.o4bit.projectasteria.analytics.AnalyticsRouteMapper
+import space.o4bit.projectasteria.analytics.AnalyticsScreens
+import space.o4bit.projectasteria.analytics.AnalyticsUserProperties
+import space.o4bit.projectasteria.analytics.LocalAnalyticsTracker
+import space.o4bit.projectasteria.data.local.NewsArticleEntity
 import space.o4bit.projectasteria.data.model.EnhancedAstronomyPicture
+import space.o4bit.projectasteria.data.model.news.NewsContentType
 import space.o4bit.projectasteria.data.preferences.BackgroundPreferencesRepository
 import space.o4bit.projectasteria.data.preferences.UiHintsPreferencesRepository
 import space.o4bit.projectasteria.data.repository.AsteroidRepository
 import space.o4bit.projectasteria.utils.Constants
 import space.o4bit.projectasteria.data.repository.LaunchRepository
+import space.o4bit.projectasteria.data.repository.SatelliteRepository
 import space.o4bit.projectasteria.data.repository.SolarSystemRepository
+import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
 import space.o4bit.projectasteria.data.repository.SpaceRepository
 import space.o4bit.projectasteria.ui.components.AnimatedBackground
 import space.o4bit.projectasteria.ui.components.AsteroidScreen
 import space.o4bit.projectasteria.ui.components.AstronomyExplanationCard
 import space.o4bit.projectasteria.ui.components.AstronomyPictureCard
 import space.o4bit.projectasteria.ui.components.BackgroundType
+import space.o4bit.projectasteria.ui.components.HomeSpaceNewsPreviewCard
 import space.o4bit.projectasteria.ui.components.IssScreen
 import space.o4bit.projectasteria.ui.components.LaunchScreen
 import space.o4bit.projectasteria.ui.components.PinnedLaunchCard
@@ -109,6 +124,7 @@ import space.o4bit.projectasteria.ui.components.SolarSystemScreen
 import space.o4bit.projectasteria.ui.components.SwipeHintOverlay
 import space.o4bit.projectasteria.ui.components.settings.AsteriaBottomNavigation
 import space.o4bit.projectasteria.ui.navigation.AsteriaNavGraph
+import space.o4bit.projectasteria.ui.theme.SeasonalEvent
 import space.o4bit.projectasteria.ui.viewmodels.ApodUiState
 import space.o4bit.projectasteria.ui.viewmodels.ApodViewModel
 import space.o4bit.projectasteria.ui.viewmodels.LaunchUiState
@@ -116,14 +132,15 @@ import space.o4bit.projectasteria.ui.viewmodels.LaunchViewModel
 import space.o4bit.projectasteria.util.NetworkConnectivityObserver
 enum class MainTab(
     val title: String,
+    val analyticsScreen: String,
     val selectedIconFactory: @androidx.compose.runtime.Composable () -> androidx.compose.ui.graphics.vector.ImageVector,
     val unselectedIconFactory: @androidx.compose.runtime.Composable () -> androidx.compose.ui.graphics.vector.ImageVector
 ) {
-    APOD("APOD", { Icons.Filled.Image }, { Icons.Outlined.Image }),
-    PLANETS("Planets", { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.orbit_24px) }, { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.orbit_24px) }),
-    ISS("ISS", { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.outline_satellite_alt_24) }, { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.outline_satellite_alt_24) }),
-    LAUNCHES("Launches", { Icons.Filled.RocketLaunch }, { Icons.Outlined.RocketLaunch }),
-    ASTEROIDS("Asteroids", { Icons.Filled.Public }, { Icons.Outlined.Public })
+    APOD("APOD", AnalyticsScreens.TAB_APOD, { Icons.Filled.Image }, { Icons.Outlined.Image }),
+    PLANETS("Planets", AnalyticsScreens.TAB_PLANETS, { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.orbit_24px) }, { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.orbit_24px) }),
+    ISS("Satellites", AnalyticsScreens.TAB_ISS, { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.outline_satellite_alt_24) }, { ImageVector.vectorResource(id = space.o4bit.projectasteria.R.drawable.outline_satellite_alt_24) }),
+    LAUNCHES("Launches", AnalyticsScreens.TAB_LAUNCHES, { Icons.Filled.RocketLaunch }, { Icons.Outlined.RocketLaunch }),
+    ASTEROIDS("Asteroids", AnalyticsScreens.TAB_ASTEROIDS, { Icons.Filled.Public }, { Icons.Outlined.Public })
 }
 val LocalNavOffset = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<Float>> { error("No LocalNavOffset") }
 @Composable
@@ -143,7 +160,11 @@ fun AsteriaApp(
         pageCount = { MainTab.entries.size }
     )
     val navOffset = remember { mutableStateOf(0f) }
-    androidx.compose.runtime.CompositionLocalProvider(LocalNavOffset provides navOffset) {
+    val analytics = remember(application) { application.analyticsTracker }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalNavOffset provides navOffset,
+        LocalAnalyticsTracker provides analytics
+    ) {
     val spaceRepository = remember { SpaceRepository(application.database.apodDao()) }
     val reminderScheduler = remember { space.o4bit.projectasteria.data.worker.LaunchReminderScheduler(androidx.work.WorkManager.getInstance(context)) }
     val launchRepository = remember {
@@ -166,34 +187,93 @@ fun AsteriaApp(
             celestialBodyDao = application.database.celestialBodyDao()
         )
     }
-    val backgroundPrefs = remember { BackgroundPreferencesRepository(context) }
+    val spaceNewsRepository = remember {
+        SpaceNewsRepository(
+            newsDao = application.database.newsArticleDao()
+        )
+    }
+    val satelliteRepository = remember {
+        SatelliteRepository(
+            dao = application.database.satelliteElementDao()
+        )
+    }
+    val backgroundPrefs = remember(application) { application.backgroundPreferences }
     val uiHintsPrefs = remember { UiHintsPreferencesRepository(context) }
     val apodViewModel: ApodViewModel =
         viewModel(factory = ApodViewModel.Factory(spaceRepository))
     val launchViewModel: LaunchViewModel =
         viewModel(factory = LaunchViewModel.Factory(launchRepository, backgroundPrefs))
     val apodState by apodViewModel.uiState.collectAsStateWithLifecycle()
-    val launchState by launchViewModel.uiState.collectAsStateWithLifecycle()
+    val launchSpeedMultiplier by launchViewModel.launchSpeedMultiplier.collectAsStateWithLifecycle()
     val backgroundTypeName by backgroundPrefs.backgroundType.collectAsStateWithLifecycle(initialValue = BackgroundType.SPACE.name)
     val backgroundType = BackgroundType.fromName(backgroundTypeName)
     val mainTabsHintShown by uiHintsPrefs.mainTabsHintShown.collectAsStateWithLifecycle(initialValue = false)
-    val currentApodPicture = { (apodState as? ApodUiState.Success)?.picture }
-    val launchSpeedMultiplier = (launchState as? LaunchUiState.Success)?.launchSpeedMultiplier ?: 1f
+    val latestNews by spaceNewsRepository.observeLatestHeadlines(3).collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentApodPicture = remember(apodState) { { (apodState as? ApodUiState.Success)?.picture } }
+    LaunchedEffect(spaceNewsRepository) {
+        runCatching { spaceNewsRepository.refresh(NewsContentType.ARTICLE, limit = 10) }
+    }
+    val orbitIcon = ImageVector.vectorResource(id = R.drawable.orbit_24px)
+    val issIcon = ImageVector.vectorResource(id = R.drawable.outline_satellite_alt_24)
+    val tabTitles = remember { MainTab.entries.map { it.title } }
+    val selectedIcons = remember(orbitIcon, issIcon) {
+        listOf(Icons.Filled.Image, orbitIcon, issIcon, Icons.Filled.RocketLaunch, Icons.Filled.Public)
+    }
+    val unselectedIcons = remember(orbitIcon, issIcon) {
+        listOf(Icons.Outlined.Image, orbitIcon, issIcon, Icons.Outlined.RocketLaunch, Icons.Outlined.Public)
+    }
+    LaunchedEffect(backgroundType) {
+        analytics.setUserProperty(AnalyticsUserProperties.BACKGROUND_TYPE, backgroundType.name)
+    }
+    LaunchedEffect(navController, pagerState) {
+        combine(
+            navController.currentBackStackEntryFlow,
+            snapshotFlow { pagerState.settledPage }
+        ) { backStackEntry, settledPage ->
+            val tabScreen = MainTab.entries.getOrElse(settledPage) { MainTab.APOD }.analyticsScreen
+            val favorites = backStackEntry.arguments?.getBoolean("favorites") ?: false
+            AnalyticsRouteMapper.screenForRoute(
+                route = backStackEntry.destination.route,
+                favorites = favorites,
+                activeTabScreen = tabScreen
+            )
+        }
+            .distinctUntilChanged()
+            .collect { screenName ->
+                if (screenName != null) {
+                    analytics.logScreenView(screenName)
+                }
+            }
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }
             .collectLatest { page ->
-                if (page != 0 && !mainTabsHintShown) {
-                    uiHintsPrefs.setMainTabsHintShown(true)
+                if (page != 0) {
+                    navOffset.value = 0f
+                    if (!mainTabsHintShown) {
+                        uiHintsPrefs.setMainTabsHintShown(true)
+                    }
                 }
             }
     }
     LaunchedEffect(openDirectlyFromNotification) {
         if (openDirectlyFromNotification) {
+            analytics.logEvent(
+                AnalyticsEvents.APOD_FULLSCREEN_OPENED,
+                mapOf(AnalyticsParams.SOURCE to "notification")
+            )
             navController.navigate("fullscreen")
         }
     }
     LaunchedEffect(initialLaunchId) {
         if (!initialLaunchId.isNullOrEmpty()) {
+            analytics.logEvent(
+                AnalyticsEvents.LAUNCH_OPENED,
+                mapOf(
+                    AnalyticsParams.LAUNCH_ID to initialLaunchId,
+                    AnalyticsParams.SOURCE to "notification"
+                )
+            )
             navController.navigate("launch_detail/$initialLaunchId")
             onLaunchIdHandled()
         }
@@ -209,6 +289,7 @@ fun AsteriaApp(
             navController = navController,
             spaceRepository = spaceRepository,
             solarSystemRepository = solarSystemRepository,
+            spaceNewsRepository = spaceNewsRepository,
             currentApodPicture = currentApodPicture,
             onRequestNotificationPermission = onRequestNotificationPermission
         ) {
@@ -216,10 +297,11 @@ fun AsteriaApp(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    val offset = LocalNavOffset.current.value
+                    val navOffsetState = LocalNavOffset.current
                     Box(modifier = Modifier
                         .fillMaxWidth()
                         .layout { measurable, constraints ->
+                            val offset = navOffsetState.value
                             val placeable = measurable.measure(constraints)
                             val height = (placeable.height * (1f - offset)).toInt()
                             layout(placeable.width, height) {
@@ -228,12 +310,23 @@ fun AsteriaApp(
                         }
                     ) {
                         AsteriaBottomNavigation(
-                            tabs = MainTab.entries.map { it.title },
-                            selectedIcons = MainTab.entries.map { it.selectedIconFactory() },
-                            unselectedIcons = MainTab.entries.map { it.unselectedIconFactory() },
+                            tabs = tabTitles,
+                            selectedIcons = selectedIcons,
+                            unselectedIcons = unselectedIcons,
                             selectedIndex = pagerState.currentPage,
                             onTabSelected = { index ->
-                                scope.launch { pagerState.animateScrollToPage(index) }
+                                val selectedTab = MainTab.entries.getOrElse(index) { MainTab.APOD }
+                                analytics.logEvent(
+                                    AnalyticsEvents.TAB_SELECTED,
+                                    mapOf(AnalyticsParams.TAB_NAME to selectedTab.name.lowercase())
+                                )
+                                scope.launch {
+                                    if ((index - pagerState.currentPage).absoluteValue <= 1) {
+                                        pagerState.animateScrollToPage(index)
+                                    } else {
+                                        pagerState.scrollToPage(index)
+                                    }
+                                }
                             }
                         )
                     }
@@ -247,18 +340,39 @@ fun AsteriaApp(
                 ) {
                     HorizontalPager(
                         state = pagerState,
+                        beyondViewportPageCount = 1,
                         userScrollEnabled = true,
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
                         when (MainTab.entries[page]) {
                                 MainTab.APOD -> ApodTab(
                                     apodState = apodState,
+                                    launchRepo = launchRepository,
+                                    latestNews = latestNews,
+                                    onNewsClick = { navController.navigate("news") },
+                                    onNewsArticleClick = { cacheKey ->
+                                        analytics.logEvent(
+                                            AnalyticsEvents.NEWS_ARTICLE_OPENED,
+                                            mapOf(
+                                                AnalyticsParams.SOURCE to "home_preview",
+                                                AnalyticsParams.ARTICLE_ID to cacheKey
+                                            )
+                                        )
+                                        navController.navigate("news_detail/${android.net.Uri.encode(cacheKey)}")
+                                    },
                                     onSettingsClick = { navController.navigate("settings") },
                                     onHistoryClick  = { navController.navigate("history") },
                                     onFavoritesClick = { navController.navigate("history?favorites=true") },
                                     onCardClick = {
                                         val date = currentApodPicture()
                                             ?.astronomyPicture?.date
+                                        analytics.logEvent(
+                                            AnalyticsEvents.APOD_FULLSCREEN_OPENED,
+                                            buildMap {
+                                                put(AnalyticsParams.SOURCE, "card")
+                                                if (date != null) put(AnalyticsParams.DATE, date)
+                                            }
+                                        )
                                         navController.navigate(
                                             if (date != null) "fullscreen?date=$date"
                                             else "fullscreen"
@@ -268,14 +382,36 @@ fun AsteriaApp(
                                         val date = currentApodPicture()
                                             ?.astronomyPicture?.date
                                         if (date != null) {
+                                            analytics.logEvent(
+                                                AnalyticsEvents.APOD_EXPLANATION_OPENED,
+                                                mapOf(AnalyticsParams.DATE to date)
+                                            )
                                             navController.navigate("explanation/$date")
                                         }
                                     },
-                                    onRetryClick = { apodViewModel.loadTodayApod() },
+                                    onRetryClick = {
+                                        analytics.logEvent(AnalyticsEvents.APOD_RETRY_CLICKED)
+                                        apodViewModel.loadTodayApod()
+                                    },
                                     onToggleFavorite = { enhanced ->
-                                        apodViewModel.toggleFavorite(enhanced.astronomyPicture.date, !enhanced.isFavorite)
+                                        val nextFavorite = !enhanced.isFavorite
+                                        analytics.logEvent(
+                                            AnalyticsEvents.APOD_FAVORITE_TOGGLED,
+                                            mapOf(
+                                                AnalyticsParams.IS_FAVORITE to nextFavorite,
+                                                AnalyticsParams.DATE to enhanced.astronomyPicture.date
+                                            )
+                                        )
+                                        apodViewModel.toggleFavorite(enhanced.astronomyPicture.date, nextFavorite)
                                     },
                                     onLaunchClick = { launchId ->
+                                        analytics.logEvent(
+                                            AnalyticsEvents.LAUNCH_OPENED,
+                                            mapOf(
+                                                AnalyticsParams.LAUNCH_ID to launchId,
+                                                AnalyticsParams.SOURCE to "pinned"
+                                            )
+                                        )
                                         navController.navigate("launch_detail/$launchId")
                                     }
                                 )
@@ -284,23 +420,38 @@ fun AsteriaApp(
                                         repository = solarSystemRepository,
                                         onSettingsClick = { navController.navigate("settings") },
                                         onBodyClick = { bodyId ->
+                                            analytics.logEvent(
+                                                AnalyticsEvents.CELESTIAL_BODY_OPENED,
+                                                mapOf(AnalyticsParams.BODY_ID to bodyId)
+                                            )
                                             navController.navigate("celestial_detail/$bodyId")
                                         }
                                     )
                                 MainTab.ASTEROIDS ->
                                     AsteroidScreen(
+                                        asteroidRepository = asteroidRepository,
                                         onSettingsClick = { navController.navigate("settings") }
                                     )
                                 MainTab.LAUNCHES ->
                                     LaunchScreen(
+                                        launchRepository = launchRepository,
                                         onSettingsClick = { navController.navigate("settings") },
                                         onLaunchClick = { launchId ->
+                                            analytics.logEvent(
+                                                AnalyticsEvents.LAUNCH_OPENED,
+                                                mapOf(
+                                                    AnalyticsParams.LAUNCH_ID to launchId,
+                                                    AnalyticsParams.SOURCE to "list"
+                                                )
+                                            )
                                             navController.navigate("launch_detail/$launchId")
                                         }
                                     )
                                 MainTab.ISS ->
                                     IssScreen(
-                                        onSettingsClick = { navController.navigate("settings") }
+                                        satelliteRepository = satelliteRepository,
+                                        onSettingsClick = { navController.navigate("settings") },
+                                        isActive = pagerState.settledPage == MainTab.ISS.ordinal
                                     )
                             }
                     }
@@ -327,6 +478,10 @@ fun AsteriaApp(
 @Composable
 private fun ApodTab(
     apodState: ApodUiState,
+    launchRepo: LaunchRepository,
+    latestNews: List<NewsArticleEntity> = emptyList(),
+    onNewsClick: () -> Unit = {},
+    onNewsArticleClick: (String) -> Unit = {},
     onSettingsClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onFavoritesClick: () -> Unit,
@@ -337,21 +492,14 @@ private fun ApodTab(
     onLaunchClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val analytics = LocalAnalyticsTracker.current
     val application = context.applicationContext as AsteriaApplication
-    val bgPrefs = remember { application.backgroundPreferences }
-    val launchRepo = remember {
-        LaunchRepository(
-            launchDao = application.database.launchDao(),
-            sortingPreferences = application.sortingPreferences,
-            reminderScheduler = space.o4bit.projectasteria.data.worker.LaunchReminderScheduler(androidx.work.WorkManager.getInstance(context)),
-            reminderPreferences = application.reminderPreferences,
-            backgroundPreferences = application.backgroundPreferences
-        )
-    }
+    val bgPrefs = remember(application) { application.backgroundPreferences }
     val scope = rememberCoroutineScope()
     val pinnedIds by bgPrefs.pinnedLaunchIds.collectAsStateWithLifecycle(initialValue = emptySet())
     val autoRemoveSetting by bgPrefs.autoRemovePinnedLaunches.collectAsStateWithLifecycle(initialValue = false)
     val neverAskSetting by bgPrefs.neverAskRemovePinned.collectAsStateWithLifecycle(initialValue = false)
+    val showSpaceNewsOnHome by bgPrefs.showSpaceNewsOnHome.collectAsStateWithLifecycle(initialValue = true)
     val allLaunches by launchRepo.allLaunches.collectAsStateWithLifecycle(initialValue = emptyList())
     val pinnedLaunches = remember(allLaunches, pinnedIds) {
         allLaunches.filter { pinnedIds.contains(it.id) }
@@ -389,13 +537,18 @@ private fun ApodTab(
             }
         )
     }
+    val seasonalThemes by bgPrefs.seasonalThemes.collectAsStateWithLifecycle(initialValue = true)
+    val seasonalGreeting = remember(seasonalThemes) {
+        if (seasonalThemes) SeasonalEvent.on()?.greetingFor() else null
+    }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            val offset = LocalNavOffset.current.value
+            val navOffsetState = LocalNavOffset.current
             Box(modifier = Modifier
                 .fillMaxWidth()
                 .layout { measurable, constraints ->
+                    val offset = navOffsetState.value
                     val placeable = measurable.measure(constraints)
                     val height = (placeable.height * (1f - offset)).toInt()
                     layout(placeable.width, height) {
@@ -415,13 +568,23 @@ private fun ApodTab(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (seasonalGreeting != null) {
+                                    Text(
+                                        text = seasonalGreeting,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     },
                     actions = {
                         if (!isOnline) {
                             IconButton(
-                                onClick = { showOfflineDialog = true },
+                                onClick = {
+                                    analytics.logEvent(AnalyticsEvents.APOD_OFFLINE_DIALOG_OPENED)
+                                    showOfflineDialog = true
+                                },
                                 modifier = Modifier.semantics {
                                     contentDescription = "You are offline. Tap for details."
                                 }
@@ -430,6 +593,31 @@ private fun ApodTab(
                                     painter = painterResource(R.drawable.outline_cloud_off_24),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onNewsClick,
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Newspaper,
+                                    contentDescription = "Space News",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "News",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -506,7 +694,13 @@ private fun ApodTab(
                                 PinnedLaunchCard(
                                     launch = launch,
                                     onLaunchClick = { onLaunchClick(launch.id) },
-                                    onUnpinClick = { scope.launch { bgPrefs.removePinnedLaunch(launch.id) } },
+                                    onUnpinClick = {
+                                        analytics.logEvent(
+                                            AnalyticsEvents.LAUNCH_UNPINNED,
+                                            mapOf(AnalyticsParams.LAUNCH_ID to launch.id)
+                                        )
+                                        scope.launch { bgPrefs.removePinnedLaunch(launch.id) }
+                                    },
                                     autoRemoveSetting = autoRemoveSetting,
                                     neverAskSetting = neverAskSetting,
                                     onUpdateAutoRemove = { autoRemove -> scope.launch { bgPrefs.updateAutoRemovePinnedLaunches(autoRemove) } },
@@ -514,6 +708,13 @@ private fun ApodTab(
                                 )
                             }
                         }
+                    }
+                    if (showSpaceNewsOnHome) {
+                        HomeSpaceNewsPreviewCard(
+                            headlines = latestNews,
+                            onSeeAllClick = onNewsClick,
+                            onArticleClick = onNewsArticleClick
+                        )
                     }
                 }
             }
@@ -540,11 +741,21 @@ private fun ApodTab(
                 onToggleFavorite = onToggleFavorite,
                 pinnedLaunches = pinnedLaunches,
                 onLaunchClick = onLaunchClick,
-                onUnpinLaunch = { launchId -> scope.launch { bgPrefs.removePinnedLaunch(launchId) } },
+                onUnpinLaunch = { launchId ->
+                    analytics.logEvent(
+                        AnalyticsEvents.LAUNCH_UNPINNED,
+                        mapOf(AnalyticsParams.LAUNCH_ID to launchId)
+                    )
+                    scope.launch { bgPrefs.removePinnedLaunch(launchId) }
+                },
                 autoRemoveSetting = autoRemoveSetting,
                 neverAskSetting = neverAskSetting,
                 onUpdateAutoRemove = { autoRemove -> scope.launch { bgPrefs.updateAutoRemovePinnedLaunches(autoRemove) } },
                 onUpdateNeverAsk = { neverAsk -> scope.launch { bgPrefs.updateNeverAskRemovePinned(neverAsk) } },
+                latestNews = latestNews,
+                showSpaceNewsOnHome = showSpaceNewsOnHome,
+                onNewsClick = onNewsClick,
+                onNewsArticleClick = onNewsArticleClick,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
@@ -612,44 +823,42 @@ private fun SplashOverlay(
     holdMs: Long = 900L,
     fadeDurationMs: Int = 500
 ) {
+    if (!visible) return
     var fading by remember { mutableStateOf(false) }
-    LaunchedEffect(visible) {
-        if (visible) {
-            delay(holdMs)
-            fading = true
-            delay(fadeDurationMs.toLong())
-            onDismissed()
-        }
+    LaunchedEffect(Unit) {
+        delay(holdMs)
+        fading = true
+        delay(fadeDurationMs.toLong())
+        onDismissed()
     }
-    val alpha by animateFloatAsState(
+    val alphaState = animateFloatAsState(
         targetValue = if (fading) 0f else 1f,
         animationSpec = tween(durationMillis = fadeDurationMs, easing = FastOutSlowInEasing),
         label = "splashAlpha"
     )
-    if (visible) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { this.alpha = alpha },
-            contentAlignment = Alignment.Center
-        ) {
-            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(color = Color(0xFF0A0A0F))
-            }
-            androidx.compose.foundation.Image(
-                painter = painterResource(R.drawable.ic_splash_wordmark),
-                contentDescription = "Project Asteria",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit
-            )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = alphaState.value },
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(color = Color(0xFF0A0A0F))
         }
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.ic_splash_wordmark),
+            contentDescription = "Project Asteria",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+        )
     }
 }
 @Composable
 fun AnimatedSatelliteEasterEgg() {
     val context = LocalContext.current
+    val analytics = LocalAnalyticsTracker.current
     var clickCount by remember { mutableStateOf(0) }
     var showDialog by remember { mutableStateOf(false) }
     val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -672,6 +881,10 @@ fun AnimatedSatelliteEasterEgg() {
                 ) {
                     FilledTonalButton(onClick = {
                         showDialog = false
+                        analytics.logEvent(
+                            AnalyticsEvents.EXTERNAL_LINK_OPENED,
+                            mapOf(AnalyticsParams.TARGET to "discord")
+                        )
                         val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Constants.DISCORD_INVITE_URL))
                         context.startActivity(intent)
                     }) {
@@ -686,6 +899,10 @@ fun AnimatedSatelliteEasterEgg() {
                     }
                     Button(onClick = {
                         showDialog = false
+                        analytics.logEvent(
+                            AnalyticsEvents.EXTERNAL_LINK_OPENED,
+                            mapOf(AnalyticsParams.TARGET to "github_repo")
+                        )
                         val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Constants.GITHUB_REPO_URL))
                         context.startActivity(intent)
                     }) {

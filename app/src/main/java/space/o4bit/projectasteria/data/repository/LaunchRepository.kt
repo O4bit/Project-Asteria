@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import space.o4bit.projectasteria.data.api.SpaceLaunchService
 import space.o4bit.projectasteria.data.local.LaunchDao
 import space.o4bit.projectasteria.data.local.LaunchEntity
+import space.o4bit.projectasteria.data.model.launch.Launch
 import space.o4bit.projectasteria.data.preferences.ReminderPreferencesRepository
 import space.o4bit.projectasteria.data.preferences.SortingPreferencesRepository
 import space.o4bit.projectasteria.data.worker.LaunchReminderScheduler
@@ -39,24 +40,7 @@ class LaunchRepository(
     suspend fun refreshUpcomingLaunches(limit: Int = 15) = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
             val response = launchService.getUpcomingLaunches(limit = limit)
-            val entities = response.results.map { launch ->
-                val netInstant = parseLaunchInstant(launch.net)
-                val netMillis = netInstant?.toEpochMilli() ?: -1L
-                LaunchEntity(
-                    id = launch.id,
-                    name = launch.name,
-                    statusName = launch.status.name,
-                    statusDescription = launch.status.description,
-                    net = launch.net,
-                    providerName = launch.launchServiceProvider?.name,
-                    padName = launch.pad?.name,
-                    locationName = launch.pad?.location?.name,
-                    missionName = launch.mission?.name,
-                    missionDescription = launch.mission?.description,
-                    image = launch.image,
-                    netMillis = netMillis
-                )
-            }
+            val entities = response.results.map { it.toEntity() }
             require(entities.all { it.id.isNotBlank() }) {
                 "Launch response contains an invalid identifier"
             }
@@ -68,6 +52,36 @@ class LaunchRepository(
                 reminderScheduler.reconcile(entities, remindedIds)
             }
         }
+    }
+
+    suspend fun fetchAndCacheLaunchById(launchId: String): LaunchEntity? = withContext(Dispatchers.IO) {
+        val cached = launchDao.getLaunchById(launchId)
+        if (cached != null) return@withContext cached
+        val entity = runCatching {
+            launchService.getLaunchById(launchId).toEntity()
+        }.getOrNull() ?: return@withContext null
+        if (entity.id.isBlank()) return@withContext null
+        launchDao.insertLaunches(listOf(entity))
+        entity
+    }
+
+    private fun Launch.toEntity(): LaunchEntity {
+        val netInstant = parseLaunchInstant(net)
+        val netMillis = netInstant?.toEpochMilli() ?: -1L
+        return LaunchEntity(
+            id = id,
+            name = name,
+            statusName = status.name,
+            statusDescription = status.description,
+            net = net,
+            providerName = launchServiceProvider?.name,
+            padName = pad?.name,
+            locationName = pad?.location?.name,
+            missionName = mission?.name,
+            missionDescription = mission?.description,
+            image = image,
+            netMillis = netMillis
+        )
     }
 
     companion object {

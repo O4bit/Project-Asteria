@@ -101,4 +101,131 @@ class DefaultSolarSystemDataTest {
         assertEquals(fallback.description, entity.description)
         assertEquals(fallback.distanceLightYears, entity.distanceLightYears, 0.0001)
     }
+
+    @Test
+    fun initialBodies_exceedsOneThousandCelestialBodies() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        assertTrue(bodies.size >= 1000)
+    }
+
+    @Test
+    fun initialBodies_containsDiverseCelestialCategories() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        val types = bodies.map { it.bodyType }.toSet()
+        assertTrue(types.contains("Planet"))
+        assertTrue(types.contains("Dwarf Planet"))
+        assertTrue(types.contains("Moon"))
+        assertTrue(types.contains("Asteroid"))
+        assertTrue(types.contains("Comet"))
+        assertTrue(types.contains("Star"))
+        assertTrue(types.contains("Exoplanet"))
+        assertTrue(types.contains("Deep Sky"))
+    }
+
+    @Test
+    fun initialBodies_containsLargeNumberOfExoplanetsAndAsteroids() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        val exoplanets = bodies.filter { it.bodyType == "Exoplanet" }
+        val asteroids = bodies.filter { it.bodyType == "Asteroid" || it.bodyType == "Comet" }
+        val moons = bodies.filter { it.bodyType == "Moon" }
+        assertTrue(exoplanets.size >= 400)
+        assertTrue(asteroids.size >= 300)
+        assertTrue(moons.size >= 100)
+    }
+
+    @Test
+    fun initialBodies_allEntitiesHaveUniqueAndNonBlankIds() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        val ids = bodies.map { it.id }
+        assertEquals(bodies.size, ids.toSet().size)
+        assertTrue(ids.all { it.isNotBlank() })
+    }
+
+    @Test
+    fun initialBodies_allEntitiesHaveValidNamesAndTypes() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        assertTrue(bodies.all { it.englishName.isNotBlank() })
+        assertTrue(bodies.all { it.name.isNotBlank() })
+        assertTrue(bodies.all { it.bodyType.isNotBlank() })
+    }
+
+    @Test
+    fun initialBodies_majorPlanetsAreEightAndPreserved() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        val planets = bodies.filter { it.isPlanet }
+        assertEquals(8, planets.size)
+        val planetNames = planets.map { it.englishName }.toSet()
+        assertTrue(planetNames.contains("Mercury"))
+        assertTrue(planetNames.contains("Venus"))
+        assertTrue(planetNames.contains("Earth"))
+        assertTrue(planetNames.contains("Mars"))
+        assertTrue(planetNames.contains("Jupiter"))
+        assertTrue(planetNames.contains("Saturn"))
+        assertTrue(planetNames.contains("Uranus"))
+        assertTrue(planetNames.contains("Neptune"))
+    }
+
+    @Test
+    fun initialBodies_all1204EntitiesHaveValidImageUrls() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        assertEquals(1204, bodies.size)
+        val httpsPrefix = "https:" + "/" + "/"
+        bodies.forEach { body ->
+            assertTrue("Missing imageUrl for ${body.id}", body.imageUrl.isNotBlank())
+            assertTrue("Invalid imageUrl for ${body.id}: ${body.imageUrl}", body.imageUrl.startsWith(httpsPrefix))
+            val resolved = CelestialBodyImageProvider.resolveImageUrl(body)
+            assertTrue(resolved.startsWith(httpsPrefix))
+        }
+    }
+
+    @Test
+    fun majorPlanetsAndNotableBodies_haveDirectPhotographs() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        val photographedIds = listOf(
+            "soleil", "mercure", "venus", "terre", "mars", "jupiter", "saturne", "uranus", "neptune",
+            "pluton", "ceres", "lune", "io", "europe", "ganymede", "callisto", "titan", "encelade",
+            "triton", "4vesta", "101955bennu", "1phalley", "andromeda", "orionnebula", "pleiades"
+        )
+        photographedIds.forEach { id ->
+            val entity = bodies.first { it.id == id }
+            assertTrue("Expected direct photograph for $id", CelestialBodyImageProvider.hasDirectPhotograph(entity))
+        }
+    }
+
+    @Test
+    fun fromDto_resolvesOrPreservesImageUrl() {
+        val customUrl = "https:" + "/" + "/example.com/planet.jpg"
+        val dtoWithCustomUrl = CelestialBodyDto(
+            id = "custom_world",
+            name = "Custom World",
+            englishName = "Custom World",
+            isPlanet = true,
+            bodyType = "Planet",
+            imageUrl = customUrl
+        )
+        val entityCustom = space.o4bit.projectasteria.data.local.CelestialBodyEntity.fromDto(dtoWithCustomUrl, null)
+        assertEquals(customUrl, entityCustom.imageUrl)
+
+        val dtoWithoutUrl = CelestialBodyDto(
+            id = "mars",
+            name = "Mars",
+            englishName = "Mars",
+            isPlanet = true,
+            bodyType = "Planet"
+        )
+        val entityMars = space.o4bit.projectasteria.data.local.CelestialBodyEntity.fromDto(dtoWithoutUrl, null)
+        assertTrue(entityMars.imageUrl.isNotBlank())
+        assertEquals(CelestialBodyImageProvider.resolveImageUrl("mars", "Mars", "Planet"), entityMars.imageUrl)
+    }
+
+    @Test
+    fun initialBodies_all1204BodiesHaveResolvedImageUrls() {
+        val bodies = DefaultSolarSystemData.initialBodies
+        assertTrue(bodies.size >= 1000)
+        bodies.forEach { body ->
+            val url = CelestialBodyImageProvider.resolveImageUrl(body)
+            assertTrue("Body ${body.id} has blank imageUrl", url.isNotBlank())
+            assertTrue("Body ${body.id} imageUrl must start with https://", url.startsWith("https://"))
+        }
+    }
 }

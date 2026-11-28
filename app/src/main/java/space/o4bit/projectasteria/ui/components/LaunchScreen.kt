@@ -55,8 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,14 +81,15 @@ import java.time.format.FormatStyle
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LaunchScreen(
+    launchRepository: LaunchRepository? = null,
     onSettingsClick: () -> Unit = {},
     onLaunchClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as AsteriaApplication
-    val reminderScheduler = remember { LaunchReminderScheduler(WorkManager.getInstance(context)) }
-    val repository = remember {
-        LaunchRepository(
+    val reminderScheduler = remember(context) { LaunchReminderScheduler(WorkManager.getInstance(context)) }
+    val repository = remember(launchRepository, application, reminderScheduler) {
+        launchRepository ?: LaunchRepository(
             launchDao = application.database.launchDao(),
             sortingPreferences = application.sortingPreferences,
             reminderScheduler = reminderScheduler,
@@ -119,7 +120,7 @@ fun LaunchScreen(
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
     LaunchedEffect(Unit) {
-        viewModel.refresh()
+        viewModel.refreshIfNeeded()
     }
 
     LaunchedEffect(refreshError) {
@@ -359,12 +360,16 @@ fun LaunchCard(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(targetValue = if (isPressed) 0.95f else 1f, label = "scale")
+    val scale = animateFloatAsState(targetValue = if (isPressed) 0.95f else 1f, label = "scale")
 
     space.o4bit.projectasteria.ui.components.settings.AsteriaCard(
         modifier = modifier
             .fillMaxWidth()
-            .scale(scale)
+            .graphicsLayer {
+                val s = scale.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
             .clickable(
                 interactionSource = interactionSource,

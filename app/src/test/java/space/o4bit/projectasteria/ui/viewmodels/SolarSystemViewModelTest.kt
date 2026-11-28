@@ -277,4 +277,93 @@ class SolarSystemViewModelTest {
         assertEquals(1, stateDeep.bodies.size)
         assertEquals("Andromeda Galaxy", stateDeep.bodies[0].englishName)
     }
+
+    @Test
+    fun onSortSelected_nameAsc_sortsAlphabetically() = runTest {
+        viewModel = SolarSystemViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSortSelected(CelestialSort.NAME_ASC)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as SolarSystemUiState.Success
+        assertEquals(CelestialSort.NAME_ASC, state.selectedSort)
+        assertEquals("Earth", state.bodies[0].englishName)
+        assertEquals("Moon", state.bodies[1].englishName)
+    }
+
+    @Test
+    fun onSortSelected_nameDesc_sortsAlphabeticallyDescending() = runTest {
+        viewModel = SolarSystemViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSortSelected(CelestialSort.NAME_DESC)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as SolarSystemUiState.Success
+        assertEquals(CelestialSort.NAME_DESC, state.selectedSort)
+        assertEquals("Moon", state.bodies[0].englishName)
+        assertEquals("Earth", state.bodies[1].englishName)
+    }
+
+    @Test
+    fun onSortSelected_radiusDesc_sortsLargestFirst() = runTest {
+        viewModel = SolarSystemViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSortSelected(CelestialSort.RADIUS_DESC)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as SolarSystemUiState.Success
+        assertEquals(CelestialSort.RADIUS_DESC, state.selectedSort)
+        assertEquals("Earth", state.bodies[0].englishName)
+        assertEquals("Moon", state.bodies[1].englishName)
+    }
+
+    @Test
+    fun onSortSelected_distanceAsc_sortsClosestFirst() = runTest {
+        viewModel = SolarSystemViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSortSelected(CelestialSort.DISTANCE_ASC)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as SolarSystemUiState.Success
+        assertEquals(CelestialSort.DISTANCE_ASC, state.selectedSort)
+        assertEquals("Moon", state.bodies[0].englishName)
+        assertEquals("Earth", state.bodies[1].englishName)
+    }
+
+    @Test
+    fun onSortSelected_orbitAsc_sortsShortestOrbitFirst() = runTest {
+        viewModel = SolarSystemViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSortSelected(CelestialSort.ORBIT_ASC)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as SolarSystemUiState.Success
+        assertEquals(CelestialSort.ORBIT_ASC, state.selectedSort)
+        assertEquals("Moon", state.bodies[0].englishName)
+        assertEquals("Earth", state.bodies[1].englishName)
+    }
+
+    @Test
+    fun onSearchQueryChanged_andSort_appliesBothFiltersAndSorting() = runTest {
+        val mars = earth.copy(id = "mars", name = "Mars", englishName = "Mars", isPlanet = true, bodyType = "Planet", meanRadius = 3389.5)
+        val jupiter = earth.copy(id = "jupiter", name = "Jupiter", englishName = "Jupiter", isPlanet = true, bodyType = "Planet", meanRadius = 69911.0)
+        every { repository.searchBodies("planet") } returns flowOf(listOf(mars, jupiter))
+
+        viewModel = SolarSystemViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSearchQueryChanged("planet")
+        viewModel.onSortSelected(CelestialSort.RADIUS_DESC)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as SolarSystemUiState.Success
+        assertEquals(2, state.bodies.size)
+        assertEquals("Jupiter", state.bodies[0].englishName)
+        assertEquals("Mars", state.bodies[1].englishName)
+    }
 }

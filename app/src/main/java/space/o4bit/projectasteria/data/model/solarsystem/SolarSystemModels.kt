@@ -44,7 +44,8 @@ data class CelestialBodyDto(
     val constellation: String? = null,
     val description: String? = null,
     val spectralType: String? = null,
-    val distanceLightYears: Double? = null
+    val distanceLightYears: Double? = null,
+    val imageUrl: String? = null
 )
 
 @JsonClass(generateAdapter = true)

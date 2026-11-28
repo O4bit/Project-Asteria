@@ -6,7 +6,9 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
+import space.o4bit.projectasteria.data.model.launch.Launch
 import space.o4bit.projectasteria.data.model.launch.LaunchResponse
 import java.util.concurrent.TimeUnit
 interface SpaceLaunchService {
@@ -15,6 +17,12 @@ interface SpaceLaunchService {
         @Query("limit") limit: Int = 15,
         @Query("mode") mode: String = "detailed"
     ): LaunchResponse
+
+    @GET("launch/{id}/")
+    suspend fun getLaunchById(
+        @Path("id") id: String,
+        @Query("mode") mode: String = "detailed"
+    ): Launch
     companion object {
         private const val BASE_URL = "https://lldev.thespacedevs.com/2.2.0/"
         fun create(): SpaceLaunchService {

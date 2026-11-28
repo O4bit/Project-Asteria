@@ -1,4 +1,5 @@
 package space.o4bit.projectasteria.ui.components.backgrounds
+
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -6,16 +7,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
+
 @Composable
 fun ParticlesBackground(
     modifier: Modifier = Modifier,
@@ -28,29 +32,21 @@ fun ParticlesBackground(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val parallaxState = rememberParallaxState(
-        enableParallax = enableParallax, sensitivity = 0.2f,
-        context = context, coroutineScope = coroutineScope
+        enableParallax = enableParallax,
+        sensitivity = 0.55f,
+        context = context,
+        coroutineScope = coroutineScope
     )
-    val particles = remember {
-        mutableStateListOf<Particle>().apply {
-            repeat(40) {
-                val radius = when (Random.nextFloat()) {
-                    in 0f..0.6f -> 2.5f + Random.nextFloat() * 3f
-                    in 0.6f..0.9f -> 4f + Random.nextFloat() * 4f
-                    else -> 7f + Random.nextFloat() * 5f
-                }
-                add(Particle(
-                    x = Random.nextFloat(), y = Random.nextFloat(),
-                    vx = (Random.nextFloat() - 0.5f) * 0.00018f,
-                    vy = (Random.nextFloat() - 0.5f) * 0.00018f,
-                    radius = radius, colorIndex = it % 3
-                ))
-            }
-        }
-    }
+    val pool = remember { ParticlePool(40) }
+    val screenX = remember { FloatArray(pool.count) }
+    val screenY = remember { FloatArray(pool.count) }
+    val frameTick = remember { mutableLongStateOf(0L) }
     val targetSpeedState = remember { mutableFloatStateOf(speedMultiplier) }
+    val isResumed by rememberIsResumed()
     SideEffect { targetSpeedState.floatValue = speedMultiplier }
-    LaunchedEffect(Unit) {
+
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
         var lastFrameMs = withInfiniteAnimationFrameMillis { it }
         var currentSpeed = targetSpeedState.floatValue
         while (true) {
@@ -59,10 +55,16 @@ fun ParticlesBackground(
                 lastFrameMs = frameMs
                 currentSpeed += (targetSpeedState.floatValue - currentSpeed) * (delta / 1000f) * 2.5f
                 val speedScale = currentSpeed * (delta / 16.67f)
-                particles.forEachIndexed { index, p ->
-                    var nx = p.x + p.vx * speedScale
-                    var ny = p.y + p.vy * speedScale
-                    var nvx = p.vx; var nvy = p.vy
+                val xs = pool.x
+                val ys = pool.y
+                val vxs = pool.vx
+                val vys = pool.vy
+                val maxSpeed = 0.00025f
+                for (i in 0 until pool.count) {
+                    var nx = xs[i] + vxs[i] * speedScale
+                    var ny = ys[i] + vys[i] * speedScale
+                    var nvx = vxs[i]
+                    var nvy = vys[i]
                     if (nx < 0.02f) { nvx = abs(nvx); nx = 0.02f }
                     if (nx > 0.98f) { nvx = -abs(nvx); nx = 0.98f }
                     if (ny < 0.02f) { nvy = abs(nvy); ny = 0.02f }
@@ -70,54 +72,106 @@ fun ParticlesBackground(
                     nvx += (Random.nextFloat() - 0.5f) * 0.000004f
                     nvy += (Random.nextFloat() - 0.5f) * 0.000004f
                     val speed = sqrt(nvx * nvx + nvy * nvy)
-                    val maxSpeed = 0.00025f
-                    if (speed > maxSpeed) { nvx = nvx / speed * maxSpeed; nvy = nvy / speed * maxSpeed }
-                    particles[index] = p.copy(x = nx, y = ny, vx = nvx, vy = nvy)
+                    if (speed > maxSpeed) {
+                        val inv = maxSpeed / speed
+                        nvx *= inv
+                        nvy *= inv
+                    }
+                    xs[i] = nx
+                    ys[i] = ny
+                    vxs[i] = nvx
+                    vys[i] = nvy
                 }
+                frameTick.longValue = frameMs
             }
         }
     }
+
     Canvas(modifier = modifier.fillMaxSize()) {
+        frameTick.longValue
         val tiltX = parallaxState.tiltX.value
         val tiltY = parallaxState.tiltY.value
-        val parallaxStrength = 250f
-        val positions = Array(particles.size) { i ->
-            val p = particles[i]
-            Offset(
-                p.x * size.width + tiltX * parallaxStrength,
-                p.y * size.height + tiltY * parallaxStrength
-            )
+        val maxShiftPx = 28.dp.toPx()
+        val shiftX = tiltX * maxShiftPx
+        val shiftY = tiltY * maxShiftPx
+        val count = pool.count
+        val xs = pool.x
+        val ys = pool.y
+        val radii = pool.radius
+        val colorIndices = pool.colorIndex
+
+        for (i in 0 until count) {
+            screenX[i] = xs[i] * size.width + shiftX
+            screenY[i] = ys[i] * size.height + shiftY
         }
+
         val connectDist = size.width * 0.18f
         val connectDistSq = connectDist * connectDist
-        for (i in particles.indices) {
-            for (j in i + 1 until particles.size) {
-                val dx = positions[i].x - positions[j].x
+        val invConnectDist = 1f / connectDist.coerceAtLeast(1f)
+
+        for (i in 0 until count) {
+            val xi = screenX[i]
+            val yi = screenY[i]
+            val ci = colorIndices[i]
+            for (j in i + 1 until count) {
+                val dx = xi - screenX[j]
                 if (dx * dx > connectDistSq) continue
-                val dy = positions[i].y - positions[j].y
+                val dy = yi - screenY[j]
                 val distSq = dx * dx + dy * dy
                 if (distSq < connectDistSq) {
-                    val proximity = 1f - sqrt(distSq) / connectDist
-                    val alpha = proximity * proximity * 0.10f
-                    val color = when ((particles[i].colorIndex + particles[j].colorIndex) % 3) {
-                        0 -> primaryColor; 1 -> secondaryColor; else -> tertiaryColor
+                    val proximity = 1f - sqrt(distSq) * invConnectDist
+                    val alpha = (proximity * proximity * 0.10f).coerceIn(0f, 0.18f)
+                    val color = when ((ci + colorIndices[j]) % 3) {
+                        0 -> primaryColor
+                        1 -> secondaryColor
+                        else -> tertiaryColor
                     }
                     drawLine(
-                        color = color.copy(alpha = alpha.coerceIn(0f, 0.18f)),
-                        start = positions[i], end = positions[j], strokeWidth = 1.2f
+                        color = color,
+                        start = Offset(xi, yi),
+                        end = Offset(screenX[j], screenY[j]),
+                        strokeWidth = 1.2f,
+                        alpha = alpha
                     )
                 }
             }
         }
-        particles.forEachIndexed { index, p ->
-            val pos = positions[index]
-            val color = when (p.colorIndex) { 0 -> primaryColor; 1 -> secondaryColor; else -> tertiaryColor }
-            drawCircle(color = color.copy(alpha = 0.11f), radius = p.radius * 2f, center = pos)
-            drawCircle(color = color.copy(alpha = 0.55f), radius = p.radius, center = pos)
+
+        for (i in 0 until count) {
+            val pos = Offset(screenX[i], screenY[i])
+            val r = radii[i]
+            val color = when (colorIndices[i]) {
+                0 -> primaryColor
+                1 -> secondaryColor
+                else -> tertiaryColor
+            }
+            drawCircle(color = color, radius = r * 2f, center = pos, alpha = 0.11f)
+            drawCircle(color = color, radius = r, center = pos, alpha = 0.55f)
         }
     }
 }
-private data class Particle(
-    val x: Float, val y: Float, val vx: Float, val vy: Float,
-    val radius: Float, val colorIndex: Int
-)
+
+private class ParticlePool(val count: Int) {
+    val x = FloatArray(count)
+    val y = FloatArray(count)
+    val vx = FloatArray(count)
+    val vy = FloatArray(count)
+    val radius = FloatArray(count)
+    val colorIndex = IntArray(count)
+
+    init {
+        for (i in 0 until count) {
+            val roll = Random.nextFloat()
+            radius[i] = when {
+                roll <= 0.6f -> 2.5f + Random.nextFloat() * 3f
+                roll <= 0.9f -> 4f + Random.nextFloat() * 4f
+                else -> 7f + Random.nextFloat() * 5f
+            }
+            x[i] = Random.nextFloat()
+            y[i] = Random.nextFloat()
+            vx[i] = (Random.nextFloat() - 0.5f) * 0.00018f
+            vy[i] = (Random.nextFloat() - 0.5f) * 0.00018f
+            colorIndex[i] = i % 3
+        }
+    }
+}

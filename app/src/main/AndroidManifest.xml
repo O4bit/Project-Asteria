@@ -16,6 +16,10 @@
     <!-- Permission to set wallpapers -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <uses-feature
+        android:glEsVersion="0x00020000"
+        android:required="false" />
+
     <application
         android:name=".AsteriaApplication"
         android:allowBackup="true"

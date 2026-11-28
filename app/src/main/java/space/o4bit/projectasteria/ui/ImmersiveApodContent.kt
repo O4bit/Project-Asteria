@@ -49,8 +49,10 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.data.local.LaunchEntity
+import space.o4bit.projectasteria.data.local.NewsArticleEntity
 import space.o4bit.projectasteria.data.model.EnhancedAstronomyPicture
 import space.o4bit.projectasteria.ui.components.AstronomyPictureCard
+import space.o4bit.projectasteria.ui.components.HomeSpaceNewsPreviewCard
 import space.o4bit.projectasteria.ui.components.PinnedLaunchCard
 import space.o4bit.projectasteria.ui.viewmodels.ApodUiState
 import space.o4bit.projectasteria.utils.Constants
@@ -67,6 +69,10 @@ fun ImmersiveApodContent(
     neverAskSetting: Boolean = false,
     onUpdateAutoRemove: (Boolean) -> Unit = {},
     onUpdateNeverAsk: (Boolean) -> Unit = {},
+    latestNews: List<NewsArticleEntity> = emptyList(),
+    showSpaceNewsOnHome: Boolean = true,
+    onNewsClick: () -> Unit = {},
+    onNewsArticleClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -79,22 +85,7 @@ fun ImmersiveApodContent(
                 navOffsetState.value = fraction
             }
     }
-    val transitionRangePx = 650
-    val rawFraction by remember {
-        derivedStateOf { (scrollState.value.toFloat() / transitionRangePx).coerceIn(0f, 1f) }
-    }
-    val fraction by animateFloatAsState(
-        targetValue = rawFraction,
-        animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing),
-        label = "immersiveFraction"
-    )
-    val cardAlpha = (1f - fraction * 0.4f).coerceIn(0f, 1f)
-    val cardScale = 1f - fraction * 0.08f
-    val textAlpha = ((fraction - 0.12f) / 0.78f).coerceIn(0f, 1f)
-    val textSlide = (1f - textAlpha) * 40f
-    val parallaxY by remember {
-        derivedStateOf { scrollState.value * 0.5f }
-    }
+    val transitionRangePx = 650f
     val onSurface = MaterialTheme.colorScheme.onSurface
     val picture = state.picture
     Box(modifier = modifier) {
@@ -108,7 +99,8 @@ fun ImmersiveApodContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            alpha = cardAlpha
+                            val fraction = (scrollState.value / transitionRangePx).coerceIn(0f, 1f)
+                            alpha = (1f - fraction * 0.4f).coerceIn(0f, 1f)
                         }
                 ) {
                     Column {
@@ -131,10 +123,13 @@ fun ImmersiveApodContent(
                     .fillMaxWidth()
                     .zIndex(0f)
                     .graphicsLayer {
-                        alpha = cardAlpha
+                        val scrollVal = scrollState.value.toFloat()
+                        val fraction = (scrollVal / transitionRangePx).coerceIn(0f, 1f)
+                        val cardScale = 1f - fraction * 0.08f
+                        alpha = (1f - fraction * 0.4f).coerceIn(0f, 1f)
                         scaleX = cardScale
                         scaleY = cardScale
-                        translationY = parallaxY
+                        translationY = scrollVal * 0.5f
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                     }
             ) {
@@ -144,17 +139,16 @@ fun ImmersiveApodContent(
                     onToggleFavorite = { onToggleFavorite(picture) }
                 )
             }
-            val previewAlpha = (1f - fraction * 1.5f).coerceIn(0f, 1f)
-            val previewScale = (1f - fraction * 0.05f).coerceIn(0f, 1f)
-            val previewSlide = fraction * 80f
             Box(
                 modifier = Modifier
                     .zIndex(1f)
                     .graphicsLayer {
-                        alpha = previewAlpha
+                        val fraction = (scrollState.value / transitionRangePx).coerceIn(0f, 1f)
+                        val previewScale = (1f - fraction * 0.05f).coerceIn(0f, 1f)
+                        alpha = (1f - fraction * 1.5f).coerceIn(0f, 1f)
                         scaleX = previewScale
                         scaleY = previewScale
-                        translationY = previewSlide
+                        translationY = fraction * 80f
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                     }
             ) {
@@ -209,13 +203,23 @@ fun ImmersiveApodContent(
                     }
                 }
             }
+            if (showSpaceNewsOnHome) {
+                HomeSpaceNewsPreviewCard(
+                    headlines = latestNews,
+                    onSeeAllClick = onNewsClick,
+                    onArticleClick = onNewsArticleClick,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .zIndex(2f)
                     .graphicsLayer {
+                        val fraction = (scrollState.value / transitionRangePx).coerceIn(0f, 1f)
+                        val textAlpha = ((fraction - 0.12f) / 0.78f).coerceIn(0f, 1f)
                         alpha = textAlpha
-                        translationY = textSlide
+                        translationY = (1f - textAlpha) * 40f
                     }
             ) {
                 Surface(

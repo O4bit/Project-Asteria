@@ -14,13 +14,23 @@ import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.data.local.CelestialBodyEntity
 import space.o4bit.projectasteria.data.repository.SolarSystemRepository
 
+enum class CelestialSort(val displayName: String) {
+    DEFAULT("Default"),
+    NAME_ASC("Name (A to Z)"),
+    NAME_DESC("Name (Z to A)"),
+    RADIUS_DESC("Size (Largest first)"),
+    DISTANCE_ASC("Distance (Closest first)"),
+    ORBIT_ASC("Orbit (Shortest first)")
+}
+
 sealed interface SolarSystemUiState {
     data object Loading : SolarSystemUiState
     data class Success(
         val bodies: List<CelestialBodyEntity>,
         val selectedFilter: String,
         val searchQuery: String,
-        val isRefreshing: Boolean = false
+        val isRefreshing: Boolean = false,
+        val selectedSort: CelestialSort = CelestialSort.DEFAULT
     ) : SolarSystemUiState
     data class Error(val message: String) : SolarSystemUiState
 }
@@ -33,6 +43,7 @@ class SolarSystemViewModel(
 
     private var currentFilter = "All"
     private var currentSearch = ""
+    private var currentSort = CelestialSort.DEFAULT
     private var observationJob: Job? = null
 
     init {
@@ -77,11 +88,23 @@ class SolarSystemViewModel(
 
     fun onSearchQueryChanged(query: String) {
         currentSearch = query
+        _uiState.update { current ->
+            if (current is SolarSystemUiState.Success) {
+                current.copy(searchQuery = query)
+            } else {
+                current
+            }
+        }
         startObserving()
     }
 
     fun onFilterSelected(filter: String) {
         currentFilter = filter
+        startObserving()
+    }
+
+    fun onSortSelected(sort: CelestialSort) {
+        currentSort = sort
         startObserving()
     }
 
@@ -100,6 +123,8 @@ class SolarSystemViewModel(
                     when {
                         currentFilter.equals("Planets", ignoreCase = true) || currentFilter.equals("Planet", ignoreCase = true) ->
                             list.filter { it.isPlanet || it.bodyType.equals("Planet", ignoreCase = true) }
+                        currentFilter.equals("Dwarf Planets", ignoreCase = true) || currentFilter.equals("Dwarf Planet", ignoreCase = true) ->
+                            list.filter { it.bodyType.equals("Dwarf Planet", ignoreCase = true) || it.bodyType.equals("Dwarf Planets", ignoreCase = true) }
                         currentFilter.equals("Moons", ignoreCase = true) || currentFilter.equals("Moon", ignoreCase = true) ->
                             list.filter { it.bodyType.equals("Moon", ignoreCase = true) || it.bodyType.equals("Moons", ignoreCase = true) }
                         currentFilter.equals("Stars", ignoreCase = true) || currentFilter.equals("Star", ignoreCase = true) ->
@@ -110,19 +135,41 @@ class SolarSystemViewModel(
                             list.filter { it.bodyType.equals("Deep Sky", ignoreCase = true) || it.bodyType.equals("Deep Sky Object", ignoreCase = true) || it.bodyType.equals("Deep Sky Objects", ignoreCase = true) }
                         currentFilter.equals("Asteroids", ignoreCase = true) || currentFilter.equals("Asteroid", ignoreCase = true) ->
                             list.filter { it.bodyType.equals("Asteroid", ignoreCase = true) || it.bodyType.equals("Asteroids", ignoreCase = true) || it.bodyType.equals("Dwarf Planet", ignoreCase = true) || it.bodyType.equals("Comet", ignoreCase = true) }
+                        currentFilter.equals("Asteroids & Comets", ignoreCase = true) ->
+                            list.filter { it.bodyType.equals("Asteroid", ignoreCase = true) || it.bodyType.equals("Asteroids", ignoreCase = true) || it.bodyType.equals("Comet", ignoreCase = true) || it.bodyType.equals("Comets", ignoreCase = true) }
                         else ->
                             list.filter { it.bodyType.equals(currentFilter, ignoreCase = true) }
                     }
                 } else {
                     list
                 }
+                val sorted = when (currentSort) {
+                    CelestialSort.DEFAULT -> filtered
+                    CelestialSort.NAME_ASC -> filtered.sortedBy { it.englishName.lowercase() }
+                    CelestialSort.NAME_DESC -> filtered.sortedByDescending { it.englishName.lowercase() }
+                    CelestialSort.RADIUS_DESC -> filtered.sortedByDescending { it.meanRadius }
+                    CelestialSort.DISTANCE_ASC -> filtered.sortedWith(
+                        compareBy {
+                            if (it.distanceLightYears > 0.0) it.distanceLightYears * 9.461e12
+                            else if (it.semimajorAxis > 0.0) it.semimajorAxis
+                            else Double.MAX_VALUE
+                        }
+                    )
+                    CelestialSort.ORBIT_ASC -> filtered.sortedWith(
+                        compareBy {
+                            val orbit = kotlin.math.abs(it.sideralOrbit)
+                            if (orbit > 0.0) orbit else Double.MAX_VALUE
+                        }
+                    )
+                }
                 val isRefreshing = (_uiState.value as? SolarSystemUiState.Success)?.isRefreshing ?: false
                 _uiState.update {
                     SolarSystemUiState.Success(
-                        bodies = filtered,
+                        bodies = sorted,
                         selectedFilter = currentFilter,
                         searchQuery = currentSearch,
-                        isRefreshing = isRefreshing
+                        isRefreshing = isRefreshing,
+                        selectedSort = currentSort
                     )
                 }
             }

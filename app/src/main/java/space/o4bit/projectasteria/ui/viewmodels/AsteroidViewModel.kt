@@ -109,6 +109,12 @@ class AsteroidViewModel(
         _hazardousOnly.update { !it }
     }
 
+    fun refreshIfNeeded() {
+        if (!_initialSyncAttempted.value) {
+            refresh()
+        }
+    }
+
     fun refresh() {
         if (_isRefreshing.value) return
         viewModelScope.launch {

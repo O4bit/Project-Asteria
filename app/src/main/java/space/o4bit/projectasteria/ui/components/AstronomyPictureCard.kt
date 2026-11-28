@@ -55,7 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.res.Configuration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -86,22 +86,28 @@ fun AstronomyPictureCard(
     val astronomyPicture = enhancedPicture.astronomyPicture
     var isImageLoaded by remember { mutableStateOf(false) }
     var showWebBrowser by remember { mutableStateOf(false) }
-    val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-    val displayFormat = java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.US)
-    val formattedDate = try {
-        val date = dateFormat.parse(astronomyPicture.date)
-        date?.let { displayFormat.format(it) } ?: astronomyPicture.date
-    } catch (_: Exception) {
-        astronomyPicture.date
+    val formattedDate = remember(astronomyPicture.date) {
+        try {
+            val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            val displayFormat = java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.US)
+            val date = dateFormat.parse(astronomyPicture.date)
+            date?.let { displayFormat.format(it) } ?: astronomyPicture.date
+        } catch (_: Exception) {
+            astronomyPicture.date
+        }
     }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(targetValue = if (isPressed) 0.98f else 1f, label = "card_scale")
+    val scale = animateFloatAsState(targetValue = if (isPressed) 0.98f else 1f, label = "card_scale")
     AsteriaCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .scale(scale)
+            .graphicsLayer {
+                val s = scale.value
+                scaleX = s
+                scaleY = s
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -128,9 +134,9 @@ fun AstronomyPictureCard(
             ) {
                 when {
                     !isVideo && imageUrl != null -> {
-                        val isGif = imageUrl.contains(".gif", ignoreCase = true)
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
+                        val isGif = remember(imageUrl) { imageUrl.contains(".gif", ignoreCase = true) }
+                        val imageRequest = remember(context, imageUrl, isGif) {
+                            ImageRequest.Builder(context)
                                 .data(imageUrl)
                                 .apply {
                                     if (isGif) {
@@ -140,7 +146,10 @@ fun AstronomyPictureCard(
                                         crossfade(true)
                                     }
                                 }
-                                .build(),
+                                .build()
+                        }
+                        AsyncImage(
+                            model = imageRequest,
                             contentDescription = astronomyPicture.title,
                             contentScale = ContentScale.Crop,
                             onSuccess = { isImageLoaded = true },

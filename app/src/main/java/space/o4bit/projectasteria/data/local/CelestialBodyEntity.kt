@@ -3,6 +3,7 @@ package space.o4bit.projectasteria.data.local
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import space.o4bit.projectasteria.data.model.solarsystem.CelestialBodyDto
+import space.o4bit.projectasteria.data.model.solarsystem.CelestialBodyImageProvider
 
 @Entity(tableName = "celestial_bodies")
 data class CelestialBodyEntity(
@@ -42,7 +43,17 @@ data class CelestialBodyEntity(
     val constellation: String = "",
     val description: String = "",
     val spectralType: String = "",
-    val distanceLightYears: Double = 0.0
+    val distanceLightYears: Double = 0.0,
+    val imageUrl: String = CelestialBodyImageProvider.resolveImageUrl(
+        id = id,
+        englishName = englishName,
+        bodyType = bodyType,
+        spectralType = spectralType,
+        avgTemp = avgTemp,
+        meanRadius = meanRadius,
+        aroundPlanetName = aroundPlanetName,
+        description = description
+    )
 ) {
     companion object {
         fun fromDto(dto: CelestialBodyDto, fallback: CelestialBodyEntity? = null): CelestialBodyEntity {
@@ -73,6 +84,20 @@ data class CelestialBodyEntity(
             val resolvedDescription = dto.description?.takeIf { it.isNotBlank() } ?: fallback?.description ?: ""
             val resolvedSpectralType = dto.spectralType?.takeIf { it.isNotBlank() } ?: fallback?.spectralType ?: ""
             val resolvedDistance = dto.distanceLightYears?.takeIf { it > 0.0 } ?: fallback?.distanceLightYears ?: 0.0
+            val resolvedMeanRadius = dto.meanRadius ?: fallback?.meanRadius ?: 0.0
+            val resolvedAvgTemp = dto.avgTemp ?: fallback?.avgTemp ?: 0.0
+            val resolvedImageUrl = dto.imageUrl?.takeIf { it.isNotBlank() }
+                ?: fallback?.imageUrl?.takeIf { it.isNotBlank() }
+                ?: CelestialBodyImageProvider.resolveImageUrl(
+                    id = resolvedId,
+                    englishName = english,
+                    bodyType = type,
+                    spectralType = resolvedSpectralType,
+                    avgTemp = resolvedAvgTemp,
+                    meanRadius = resolvedMeanRadius,
+                    aroundPlanetName = aroundPlanetFormatted,
+                    description = resolvedDescription
+                )
             return CelestialBodyEntity(
                 id = resolvedId,
                 name = dto.name ?: fallback?.name ?: english,
@@ -91,7 +116,7 @@ data class CelestialBodyEntity(
                 density = dto.density ?: fallback?.density ?: 0.0,
                 gravity = dto.gravity ?: fallback?.gravity ?: 0.0,
                 escape = dto.escape ?: fallback?.escape ?: 0.0,
-                meanRadius = dto.meanRadius ?: fallback?.meanRadius ?: 0.0,
+                meanRadius = resolvedMeanRadius,
                 equaRadius = dto.equaRadius ?: fallback?.equaRadius ?: 0.0,
                 polarRadius = dto.polarRadius ?: fallback?.polarRadius ?: 0.0,
                 flattening = dto.flattening ?: fallback?.flattening ?: 0.0,
@@ -103,13 +128,14 @@ data class CelestialBodyEntity(
                 discoveryDate = dto.discoveryDate ?: fallback?.discoveryDate ?: "",
                 alternativeName = dto.alternativeName ?: fallback?.alternativeName ?: "",
                 axialTilt = dto.axialTilt ?: fallback?.axialTilt ?: 0.0,
-                avgTemp = dto.avgTemp ?: fallback?.avgTemp ?: 0.0,
+                avgTemp = resolvedAvgTemp,
                 moonCount = if (moonsList.isNotEmpty()) moonsList.size else (fallback?.moonCount ?: 0),
                 moonsSummary = if (moonsList.isNotEmpty()) moonsList.joinToString(", ") else (fallback?.moonsSummary ?: ""),
                 constellation = resolvedConstellation,
                 description = resolvedDescription,
                 spectralType = resolvedSpectralType,
-                distanceLightYears = resolvedDistance
+                distanceLightYears = resolvedDistance,
+                imageUrl = resolvedImageUrl
             )
         }
     }

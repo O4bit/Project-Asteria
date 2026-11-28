@@ -58,12 +58,13 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "${GOOGLE_SERVICES_JSON_B64}" ]; then
-            echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json
-            echo "Wrote app/google-services.json from base64 secret"
+            mkdir -p app/src/play
+            echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/src/play/google-services.json
+            echo "Wrote app/src/play/google-services.json from base64 secret"
           elif [ -n "${GOOGLE_SERVICES_JSON}" ]; then
-            # If you stored the raw JSON string as a secret
-            echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Wrote app/google-services.json from raw secret"
+            mkdir -p app/src/play
+            echo "$GOOGLE_SERVICES_JSON" > app/src/play/google-services.json
+            echo "Wrote app/src/play/google-services.json from raw secret"
           else
             echo "No google-services secret provided; skipping"
           fi

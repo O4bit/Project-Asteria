@@ -1,10 +1,5 @@
 package space.o4bit.projectasteria.ui.components
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,15 +10,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalContext
-import space.o4bit.projectasteria.ui.components.backgrounds.rememberParallaxState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import space.o4bit.projectasteria.ui.components.backgrounds.rememberAnimatedTime
+import space.o4bit.projectasteria.ui.components.backgrounds.rememberParallaxState
+import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.random.Random
+
 @Composable
 fun StarryBackground(
     modifier: Modifier = Modifier,
@@ -35,7 +33,7 @@ fun StarryBackground(
     val coroutineScope = rememberCoroutineScope()
     val parallaxState = rememberParallaxState(
         enableParallax = enableParallax,
-        sensitivity = 0.4f,
+        sensitivity = 0.65f,
         context = context,
         coroutineScope = coroutineScope
     )
@@ -45,134 +43,122 @@ fun StarryBackground(
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val backgroundGradient = Brush.verticalGradient(
-        colors = listOf(
-            surfaceColor.copy(alpha = 0.98f),
-            surfaceVariant.copy(alpha = 0.95f),
-            surfaceColor.copy(alpha = 0.92f),
-            surfaceColor
+    val backgroundGradient = remember(surfaceColor, surfaceVariant) {
+        Brush.verticalGradient(
+            colors = listOf(
+                surfaceColor.copy(alpha = 0.98f),
+                surfaceVariant.copy(alpha = 0.95f),
+                surfaceColor.copy(alpha = 0.92f),
+                surfaceColor
+            )
         )
-    )
-    val stars = remember {
+    }
+    val stars = remember(starsCount) {
         List(starsCount) {
             Star(
                 x = Random.nextFloat(),
                 y = Random.nextFloat(),
                 size = Random.nextFloat() * 2.5f + 0.8f,
                 alpha = Random.nextFloat() * 0.6f + 0.4f,
-                twinkleSpeed = Random.nextFloat() * 2000 + 3000
+                twinklePeriod = Random.nextFloat() * 2000f + 3000f,
+                phase = Random.nextFloat() * (2f * PI.toFloat())
             )
         }
     }
-    val nebulae = remember {
+    val nebulae = remember(primaryColor, secondaryColor, tertiaryColor, onSurface) {
         List(5) {
             Nebula(
                 x = Random.nextFloat(),
                 y = Random.nextFloat(),
                 radius = Random.nextFloat() * 0.15f + 0.05f,
                 color = when (it % 4) {
-                    0 -> primaryColor.copy(alpha = 0.08f)
-                    1 -> secondaryColor.copy(alpha = 0.08f)
-                    2 -> tertiaryColor.copy(alpha = 0.08f)
-                    else -> onSurface.copy(alpha = 0.05f)
-                },
-                pulseSpeed = Random.nextFloat() * 4000 + 6000
+                    0 -> primaryColor.copy(alpha = 0.072f)
+                    1 -> secondaryColor.copy(alpha = 0.072f)
+                    2 -> tertiaryColor.copy(alpha = 0.072f)
+                    else -> onSurface.copy(alpha = 0.045f)
+                }
             )
         }
     }
-    val infiniteTransition = rememberInfiniteTransition(label = "starryBackground")
-    val twinkleBase = infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "baseTwinkle"
-    )
-    val nebulaPulse = infiniteTransition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "nebulaPulse"
-    )
+    val time = rememberAnimatedTime(1f)
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(brush = backgroundGradient)
     ) {
         Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(0.9f)
+            modifier = Modifier.fillMaxSize()
         ) {
+            val t = time.value
+            val twoPi = 2f * PI.toFloat()
             val tiltX = parallaxState.tiltX.value
             val tiltY = parallaxState.tiltY.value
-            nebulae.forEachIndexed { index, nebula ->
-                val depth = 0.2f + (index * 0.1f)
-                val pX = tiltX * 400f * depth
-                val pY = tiltY * 400f * depth
-                drawNebula(nebula, nebulaPulse.value, pX, pY)
+            val nebulaMaxPx = 28.dp.toPx()
+            val starMaxPx = 40.dp.toPx()
+            val twinkleBase = 0.65f + 0.35f * sin(t * twoPi / 8000f)
+            val nebulaPulse = 0.85f + 0.35f * sin(t * twoPi / 16000f)
+            val minDim = min(size.width, size.height)
+
+            for (index in nebulae.indices) {
+                val nebula = nebulae[index]
+                val depth = 0.35f + (index * 0.15f)
+                val x = nebula.x * size.width + tiltX * nebulaMaxPx * depth
+                val y = nebula.y * size.height + tiltY * nebulaMaxPx * depth
+                val radius = minDim * nebula.radius * nebulaPulse
+                val center = Offset(x, y)
+                drawCircle(
+                    color = nebula.color,
+                    radius = radius,
+                    center = center
+                )
+                drawCircle(
+                    color = nebula.color,
+                    radius = radius * 1.5f,
+                    center = center,
+                    alpha = 0.5f
+                )
             }
-            stars.forEachIndexed { index, star ->
-                val depth = 0.5f + (index % 5) * 0.1f
-                val pX = tiltX * 600f * depth
-                val pY = tiltY * 600f * depth
-                val individualTwinkle = (twinkleBase.value +
-                    kotlin.math.sin((System.currentTimeMillis() % star.twinkleSpeed.toLong()) / star.twinkleSpeed * 2 * kotlin.math.PI).toFloat() * 0.3f)
+            for (index in stars.indices) {
+                val star = stars[index]
+                val depth = 0.5f + (index % 5) * 0.12f
+                val x = star.x * size.width + tiltX * starMaxPx * depth
+                val y = star.y * size.height + tiltY * starMaxPx * depth
+                val individualTwinkle = (twinkleBase + sin(t * twoPi / star.twinklePeriod + star.phase) * 0.3f)
                     .coerceIn(0.4f, 1f)
-                drawStar(star, onSurface, individualTwinkle, pX, pY)
+                val finalAlpha = (star.alpha * individualTwinkle * 0.9f).coerceIn(0.09f, 0.9f)
+                val center = Offset(x, y)
+                drawCircle(
+                    color = onSurface,
+                    radius = star.size,
+                    center = center,
+                    alpha = finalAlpha
+                )
+                if (star.size > 2f) {
+                    drawCircle(
+                        color = onSurface,
+                        radius = star.size * 1.8f,
+                        center = center,
+                        alpha = finalAlpha * 0.3f
+                    )
+                }
             }
         }
         content()
     }
 }
+
 private data class Star(
     val x: Float,
     val y: Float,
     val size: Float,
     val alpha: Float,
-    val twinkleSpeed: Float
+    val twinklePeriod: Float,
+    val phase: Float
 )
+
 private data class Nebula(
     val x: Float,
     val y: Float,
     val radius: Float,
-    val color: Color,
-    val pulseSpeed: Float
+    val color: Color
 )
-private fun DrawScope.drawStar(star: Star, starColor: Color, twinkleMultiplier: Float, offsetX: Float = 0f, offsetY: Float = 0f) {
-    val x = star.x * size.width + offsetX
-    val y = star.y * size.height + offsetY
-    val finalAlpha = (star.alpha * twinkleMultiplier).coerceIn(0.1f, 1f)
-    drawCircle(
-        color = starColor.copy(alpha = finalAlpha),
-        radius = star.size,
-        center = Offset(x, y)
-    )
-    if (star.size > 2f) {
-        drawCircle(
-            color = starColor.copy(alpha = finalAlpha * 0.3f),
-            radius = star.size * 1.8f,
-            center = Offset(x, y)
-        )
-    }
-}
-private fun DrawScope.drawNebula(nebula: Nebula, pulseMultiplier: Float, offsetX: Float = 0f, offsetY: Float = 0f) {
-    val x = nebula.x * size.width + offsetX
-    val y = nebula.y * size.height + offsetY
-    val radius = min(size.width, size.height) * nebula.radius * pulseMultiplier
-    drawCircle(
-        color = nebula.color,
-        radius = radius,
-        center = Offset(x, y)
-    )
-    drawCircle(
-        color = nebula.color.copy(alpha = nebula.color.alpha * 0.5f),
-        radius = radius * 1.5f,
-        center = Offset(x, y)
-    )
-}

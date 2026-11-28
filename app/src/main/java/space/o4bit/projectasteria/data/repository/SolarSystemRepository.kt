@@ -24,11 +24,13 @@ class SolarSystemRepository(
         when {
             type.equals("All", ignoreCase = true) -> celestialBodyDao.getAllBodies()
             type.equals("Planets", ignoreCase = true) || type.equals("Planet", ignoreCase = true) -> celestialBodyDao.getPlanets()
+            type.equals("Dwarf Planets", ignoreCase = true) || type.equals("Dwarf Planet", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Dwarf Planet", "Dwarf Planets"))
             type.equals("Moons", ignoreCase = true) || type.equals("Moon", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Moon", "Moons"))
             type.equals("Stars", ignoreCase = true) || type.equals("Star", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Star", "Stars"))
             type.equals("Exoplanets", ignoreCase = true) || type.equals("Exoplanet", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Exoplanet", "Exoplanets"))
-            type.equals("Deep Sky", ignoreCase = true) || type.equals("Deep Sky Object", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Deep Sky", "Deep Sky Object"))
+            type.equals("Deep Sky", ignoreCase = true) || type.equals("Deep Sky Object", ignoreCase = true) || type.equals("Deep Sky Objects", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Deep Sky", "Deep Sky Object"))
             type.equals("Asteroids", ignoreCase = true) || type.equals("Asteroid", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Asteroid", "Asteroids", "Dwarf Planet", "Comet"))
+            type.equals("Asteroids & Comets", ignoreCase = true) -> celestialBodyDao.getBodiesByTypes(listOf("Asteroid", "Asteroids", "Comet", "Comets"))
             else -> celestialBodyDao.getBodiesByType(type)
         }
 

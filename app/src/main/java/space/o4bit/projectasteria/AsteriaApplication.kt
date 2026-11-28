@@ -9,6 +9,8 @@ import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import okhttp3.OkHttpClient
+import space.o4bit.projectasteria.analytics.AnalyticsTracker
+import space.o4bit.projectasteria.analytics.PlatformAnalyticsFactory
 import space.o4bit.projectasteria.data.local.ApodDatabase
 class AsteriaApplication : Application(), Configuration.Provider, ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
@@ -49,8 +51,12 @@ class AsteriaApplication : Application(), Configuration.Provider, ImageLoaderFac
     val backgroundPreferences: space.o4bit.projectasteria.data.preferences.BackgroundPreferencesRepository by lazy {
         space.o4bit.projectasteria.data.preferences.BackgroundPreferencesRepository(applicationContext)
     }
+    val analyticsTracker: AnalyticsTracker by lazy {
+        PlatformAnalyticsFactory.create(applicationContext)
+    }
     override fun onCreate() {
         super.onCreate()
+        analyticsTracker
         Coil.setImageLoader(newImageLoader())
         space.o4bit.projectasteria.util.DiagnosticLogger.initialize(this)
         space.o4bit.projectasteria.utils.WidgetPinningUtils.registerWidgetPreviews(this)

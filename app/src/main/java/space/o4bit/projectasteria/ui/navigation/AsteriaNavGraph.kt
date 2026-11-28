@@ -19,9 +19,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import android.net.Uri
 import space.o4bit.projectasteria.data.model.AstronomyPicture
 import space.o4bit.projectasteria.data.model.EnhancedAstronomyPicture
 import space.o4bit.projectasteria.data.repository.SolarSystemRepository
+import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
 import space.o4bit.projectasteria.data.repository.SpaceRepository
 import space.o4bit.projectasteria.ui.components.ApodDetailScreen
 import space.o4bit.projectasteria.ui.components.CelestialBodyDetailScreen
@@ -29,8 +31,10 @@ import space.o4bit.projectasteria.ui.components.ExplanationDetailScreen
 import space.o4bit.projectasteria.ui.components.FullscreenImageViewer
 import space.o4bit.projectasteria.ui.components.HistoryScreen
 import space.o4bit.projectasteria.ui.components.LaunchDetailScreen
+import space.o4bit.projectasteria.ui.components.NewsDetailScreen
 import space.o4bit.projectasteria.ui.components.OssLicensesScreen
 import space.o4bit.projectasteria.ui.components.SettingsScreen
+import space.o4bit.projectasteria.ui.components.SpaceNewsScreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +46,7 @@ fun AsteriaNavGraph(
     navController: NavHostController,
     spaceRepository: SpaceRepository,
     solarSystemRepository: SolarSystemRepository? = null,
+    spaceNewsRepository: SpaceNewsRepository? = null,
     currentApodPicture: () -> EnhancedAstronomyPicture?,
     onRequestNotificationPermission: () -> Unit = {},
     mainContent: @Composable () -> Unit
@@ -233,6 +238,38 @@ fun AsteriaNavGraph(
                                 bodyId = bodyId,
                                 repository = repo,
                                 onBackClick = { navController.popBackStack() }
+                            )
+                        }
+                    }
+                }
+                composable("news") {
+                    spaceNewsRepository?.let { repo ->
+                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                            SpaceNewsScreen(
+                                repository = repo,
+                                onBackClick = { navController.popBackStack() },
+                                onArticleClick = { cacheKey ->
+                                    navController.navigate("news_detail/${Uri.encode(cacheKey)}")
+                                }
+                            )
+                        }
+                    }
+                }
+                composable(
+                    route = "news_detail/{cacheKey}",
+                    arguments = listOf(navArgument("cacheKey") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val rawKey = backStackEntry.arguments?.getString("cacheKey") ?: return@composable
+                    val cacheKey = Uri.decode(rawKey)
+                    spaceNewsRepository?.let { repo ->
+                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                            NewsDetailScreen(
+                                cacheKey = cacheKey,
+                                repository = repo,
+                                onBackClick = { navController.popBackStack() },
+                                onLaunchClick = { launchId ->
+                                    navController.navigate("launch_detail/$launchId")
+                                }
                             )
                         }
                     }

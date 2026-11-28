@@ -55,8 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,12 +73,13 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AsteroidScreen(
+    asteroidRepository: AsteroidRepository? = null,
     onSettingsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as AsteriaApplication
-    val repository = remember {
-        AsteroidRepository(
+    val repository = remember(asteroidRepository, application) {
+        asteroidRepository ?: AsteroidRepository(
             asteroidDao = application.database.asteroidDao(),
             sortingPreferences = application.sortingPreferences
         )
@@ -98,7 +99,7 @@ fun AsteroidScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     LaunchedEffect(Unit) {
-        viewModel.refresh()
+        viewModel.refreshIfNeeded()
     }
     LaunchedEffect(refreshError) {
         refreshError?.let {
@@ -268,11 +269,15 @@ fun AsteroidCard(
     else "Unknown"
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(targetValue = if (isPressed) 0.95f else 1f, label = "scale")
+    val scale = animateFloatAsState(targetValue = if (isPressed) 0.95f else 1f, label = "scale")
     space.o4bit.projectasteria.ui.components.settings.AsteriaCard(
         modifier = modifier
             .fillMaxWidth()
-            .scale(scale)
+            .graphicsLayer {
+                val s = scale.value
+                scaleX = s
+                scaleY = s
+            }
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
             .clickable(
                 interactionSource = interactionSource,

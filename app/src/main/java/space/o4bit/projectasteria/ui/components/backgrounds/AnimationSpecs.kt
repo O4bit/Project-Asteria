@@ -1,32 +1,135 @@
 package space.o4bit.projectasteria.ui.components.backgrounds
+
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sign
+
+internal object AnimationSpecs {
+    fun slowFloat(durationMs: Int) = infiniteRepeatable<Float>(
+        animation = tween(durationMs, easing = LinearEasing),
+        repeatMode = RepeatMode.Reverse
+    )
+
+    fun mediumOscillate(durationMs: Int) = infiniteRepeatable<Float>(
+        animation = tween(durationMs, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+    )
+
+    fun sway(durationMs: Int) = infiniteRepeatable<Float>(
+        animation = tween(durationMs, easing = EaseInOutSine),
+        repeatMode = RepeatMode.Reverse
+    )
+
+    fun continuousRotation(durationMs: Int) = infiniteRepeatable<Float>(
+        animation = tween(durationMs, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart
+    )
+}
+
+@Composable
+internal fun rememberCompletionPulse(triggerPulse: Long = 0L): State<Float> {
+    val pulseAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(triggerPulse) {
+        if (triggerPulse > 0L) {
+            pulseAnim.snapTo(1f)
+            pulseAnim.animateTo(0f, tween(1400, easing = FastOutSlowInEasing))
+        }
+    }
+
+    return remember { derivedStateOf { pulseAnim.value } }
+}
+
+@Composable
+internal fun BackgroundStepEffect(
+    speedMultiplier: Float = 1f,
+    onStep: (dtSeconds: Float, effectiveSpeed: Float) -> Unit
+): State<Long> {
+    val currentSpeed = rememberUpdatedState(speedMultiplier)
+    val currentOnStep = rememberUpdatedState(onStep)
+    val frameTick = remember { mutableLongStateOf(0L) }
+    val isResumed by rememberIsResumed()
+
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                val dt = if (lastNanos == 0L) 0.016f
+                else ((nanos - lastNanos) / 1_000_000_000f).coerceAtMost(0.05f)
+                lastNanos = nanos
+
+                currentOnStep.value(dt, currentSpeed.value)
+                frameTick.longValue = nanos
+            }
+        }
+    }
+
+    return frameTick
+}
+
+@Composable
+fun rememberIsResumed(): State<Boolean> {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val resumed = remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed.value = true
+                Lifecycle.Event.ON_PAUSE -> resumed.value = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    return resumed
+}
+
 @Composable
 fun rememberAnimatedTime(speedMultiplier: Float): State<Float> {
     val time = remember { mutableFloatStateOf(0f) }
     val targetSpeed = remember { mutableFloatStateOf(speedMultiplier) }
+    val isResumed by rememberIsResumed()
     SideEffect { targetSpeed.floatValue = speedMultiplier }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
         var lastFrameMs = withInfiniteAnimationFrameMillis { it }
         var currentSpeed = targetSpeed.floatValue
         while (true) {
@@ -40,101 +143,154 @@ fun rememberAnimatedTime(speedMultiplier: Float): State<Float> {
     }
     return time
 }
+
 data class ParallaxState(
     val tiltX: State<Float>,
     val tiltY: State<Float>
 )
+
+private class ParallaxTargets {
+    @Volatile
+    var targetX: Float = 0f
+
+    @Volatile
+    var targetY: Float = 0f
+}
+
 @Composable
 fun rememberParallaxState(
     enableParallax: Boolean,
-    sensitivity: Float = 0.15f,
-    context: Context,
-    coroutineScope: CoroutineScope
+    sensitivity: Float = 0.6f
 ): ParallaxState {
-    val smoothTiltX = remember { Animatable(0f) }
-    val smoothTiltY = remember { Animatable(0f) }
-    var baselineX by remember { mutableFloatStateOf(0f) }
-    var baselineY by remember { mutableFloatStateOf(0f) }
-    var isCalibrated by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    return rememberParallaxState(
+        enableParallax = enableParallax,
+        sensitivity = sensitivity,
+        context = context,
+        coroutineScope = coroutineScope
+    )
+}
+
+@Composable
+fun rememberParallaxState(
+    enableParallax: Boolean,
+    sensitivity: Float = 0.5f,
+    context: Context,
+    @Suppress("UNUSED_PARAMETER") coroutineScope: CoroutineScope
+): ParallaxState {
+    val tiltXState = remember { mutableFloatStateOf(0f) }
+    val tiltYState = remember { mutableFloatStateOf(0f) }
+    val targets = remember { ParallaxTargets() }
+    val isResumed by rememberIsResumed()
+    val active = enableParallax && isResumed
+    val sensitivityState = remember { mutableFloatStateOf(sensitivity) }
+    SideEffect { sensitivityState.floatValue = sensitivity }
+
     LaunchedEffect(enableParallax) {
         if (!enableParallax) {
-            smoothTiltX.snapTo(0f)
-            smoothTiltY.snapTo(0f)
-            isCalibrated = false
-            baselineX = 0f
-            baselineY = 0f
-        } else {
-            isCalibrated = false
-            baselineX = 0f
-            baselineY = 0f
+            targets.targetX = 0f
+            targets.targetY = 0f
+            tiltXState.floatValue = 0f
+            tiltYState.floatValue = 0f
         }
     }
-    DisposableEffect(enableParallax) {
-        if (!enableParallax) {
+
+    DisposableEffect(active, context) {
+        if (!active) {
             return@DisposableEffect onDispose { }
         }
-        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        if (accelerometer == null) {
-            return@DisposableEffect onDispose { }
-        }
-        var lastSensorMs = 0L
-        var jobX: Job? = null
-        var jobY: Job? = null
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            ?: return@DisposableEffect onDispose { }
+        val gravitySensor = sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+        val sensor = gravitySensor ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            ?: return@DisposableEffect onDispose { }
+        val isRawAccelerometer = gravitySensor == null
+
+        var filteredX = 0f
+        var filteredY = 0f
+        var baselineX = 0f
+        var baselineY = 0f
+        var isCalibrated = false
+
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val now = System.currentTimeMillis()
-                if (now - lastSensorMs < 50L) return   
-                lastSensorMs = now
+                val rawX = event.values[0]
+                val rawY = event.values[1]
                 if (!isCalibrated) {
-                    baselineX = event.values[0]
-                    baselineY = event.values[1]
+                    filteredX = rawX
+                    filteredY = rawY
+                    baselineX = rawX
+                    baselineY = rawY
                     isCalibrated = true
+                    return
                 }
-                val rawTiltX = event.values[0] - baselineX
-                val rawTiltY = event.values[1] - baselineY
-                val deadzone = 0.12f
-                val finalTiltX = if (kotlin.math.abs(rawTiltX) < deadzone) 0f
-                    else rawTiltX - kotlin.math.sign(rawTiltX) * deadzone
-                val finalTiltY = if (kotlin.math.abs(rawTiltY) < deadzone) 0f
-                    else rawTiltY - kotlin.math.sign(rawTiltY) * deadzone
-                jobX?.cancel()
-                jobY?.cancel()
-                jobX = coroutineScope.launch {
-                    smoothTiltX.animateTo(
-                        targetValue = finalTiltX * (sensitivity * 0.35f),
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessVeryLow
-                        )
-                    )
+                if (isRawAccelerometer) {
+                    filteredX += (rawX - filteredX) * 0.14f
+                    filteredY += (rawY - filteredY) * 0.14f
+                } else {
+                    filteredX += (rawX - filteredX) * 0.35f
+                    filteredY += (rawY - filteredY) * 0.35f
                 }
-                jobY = coroutineScope.launch {
-                    smoothTiltY.animateTo(
-                        targetValue = finalTiltY * (sensitivity * 0.35f),
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessVeryLow
-                        )
-                    )
-                }
+
+                baselineX += (filteredX - baselineX) * 0.0025f
+                baselineY += (filteredY - baselineY) * 0.0025f
+
+                val deltaX = filteredX - baselineX
+                val deltaY = filteredY - baselineY
+                val deadzone = 0.18f
+                val adjX = if (abs(deltaX) < deadzone) 0f else deltaX - sign(deltaX) * deadzone
+                val adjY = if (abs(deltaY) < deadzone) 0f else deltaY - sign(deltaY) * deadzone
+
+                val scale = sensitivityState.floatValue.coerceIn(0f, 1.5f)
+                val normX = (adjX / (3.8f + abs(adjX))).coerceIn(-1f, 1f) * scale
+                val normY = (adjY / (3.8f + abs(adjY))).coerceIn(-1f, 1f) * scale
+
+                targets.targetX = normX
+                targets.targetY = normY
             }
+
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
                 if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH ||
-                    accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM) {
+                    accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
+                ) {
                     isCalibrated = false
                 }
             }
         }
-        sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+
+        sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
         onDispose {
             sensorManager.unregisterListener(listener)
-            jobX?.cancel()
-            jobY?.cancel()
         }
     }
-    return ParallaxState(
-        tiltX = smoothTiltX.asState(),
-        tiltY = smoothTiltY.asState()
-    )
+
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        var lastFrameMs = withInfiniteAnimationFrameMillis { it }
+        while (true) {
+            withInfiniteAnimationFrameMillis { frameMs ->
+                val dtSec = ((frameMs - lastFrameMs).coerceIn(1L, 64L)) / 1000f
+                lastFrameMs = frameMs
+                val alpha = 1f - exp(-dtSec * 6.5f)
+                val curX = tiltXState.floatValue
+                val curY = tiltYState.floatValue
+                val dx = targets.targetX - curX
+                val dy = targets.targetY - curY
+                if (abs(dx) > 0.0003f) {
+                    tiltXState.floatValue = curX + dx * alpha
+                }
+                if (abs(dy) > 0.0003f) {
+                    tiltYState.floatValue = curY + dy * alpha
+                }
+            }
+        }
+    }
+
+    return remember {
+        ParallaxState(
+            tiltX = tiltXState,
+            tiltY = tiltYState
+        )
+    }
 }

@@ -66,6 +66,12 @@ class LaunchViewModel(
         if (isLaunchActive) 15f else 1f
     }.distinctUntilChanged()
 
+    val launchSpeedMultiplier: StateFlow<Float> = speedMultiplierFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 1f
+    )
+
     private val sortedLaunchesFlow: Flow<List<LaunchEntity>> = combine(
         launchRepository.allLaunches,
         _sortBy,
@@ -122,6 +128,12 @@ class LaunchViewModel(
 
     fun toggleDirection() {
         _sortDirection.update { it.toggle() }
+    }
+
+    fun refreshIfNeeded() {
+        if (!_initialSyncAttempted.value) {
+            refresh()
+        }
     }
 
     fun refresh() {

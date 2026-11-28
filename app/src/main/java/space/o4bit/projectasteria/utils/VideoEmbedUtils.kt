@@ -4,40 +4,43 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import java.net.URI
-import java.util.Locale
 
 object VideoEmbedUtils {
 
     fun normalizeUrl(rawUrl: String?): String {
-        val cleaned = rawUrl?.replace("&amp;", "&")?.trim() ?: return ""
-        if (cleaned.isEmpty()) return ""
+        val trimmed = rawUrl
+            ?.replace("&amp;", "&")
+            ?.trim()
+            ?: return ""
+        if (trimmed.isEmpty()) return ""
         return when {
-            cleaned.startsWith("//") -> "https:$cleaned"
-            cleaned.startsWith("http://", ignoreCase = true) -> "https://${cleaned.substring(7)}"
-            cleaned.startsWith("https://", ignoreCase = true) -> cleaned
-            cleaned.startsWith("/") -> "https://science.nasa.gov$cleaned"
-            cleaned.startsWith("ap", ignoreCase = true) && cleaned.contains(".html", ignoreCase = true) ->
-                "https://apod.nasa.gov/apod/$cleaned"
-            cleaned.startsWith("image/", ignoreCase = true) -> "https://apod.nasa.gov/apod/$cleaned"
-            !cleaned.contains("://") -> "https://$cleaned"
-            else -> cleaned
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("/") -> "https://science.nasa.gov$trimmed"
+            trimmed.startsWith("ap", ignoreCase = true) && trimmed.contains(".html", ignoreCase = true) ->
+                "https://apod.nasa.gov/apod/$trimmed"
+            trimmed.startsWith("image/", ignoreCase = true) ->
+                "https://apod.nasa.gov/apod/$trimmed"
+            !trimmed.contains("://") -> "https://$trimmed"
+            else -> trimmed
         }
     }
 
     fun extractMediaUrlFromHtml(html: String?): String? {
-        val content = html?.takeIf { !it.isBlank() } ?: return null
+        val content = html?.takeIf { it.isNotBlank() } ?: return null
         val patterns = listOf(
-            Regex("<source[^>]+src=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE),
-            Regex("<iframe[^>]+src=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE),
-            Regex("<embed[^>]+src=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE),
-            Regex("<video[^>]+src=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE),
-            Regex("<a[^>]+href=[\"']([^\"']+\\.(?:mp4|webm|mov|m4v|m3u8)(?:\\?[^\"']*)?)[\"']", RegexOption.IGNORE_CASE),
-            Regex("<img[^>]+src=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+            Regex("""<source[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<embed[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<video[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<a[^>]+href=["']([^"']+\.(?:mp4|webm|mov|m4v|m3u8)(?:\?[^"']*)?)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         )
         for (regex in patterns) {
             val match = regex.find(content)?.groupValues?.getOrNull(1)
             val normalized = normalizeUrl(match)
-            if (!normalized.isBlank()) {
+            if (normalized.isNotBlank()) {
                 return normalized
             }
         }
@@ -51,14 +54,14 @@ object VideoEmbedUtils {
         val month = parts[1].padStart(2, '0')
         val day = parts[2].padStart(2, '0')
         if (year.length != 4) return null
-        return year.substring(2, 4) + month + day
+        return "${year.substring(2, 4)}$month$day"
     }
 
     fun extractYouTubeVideoId(url: String?): String? {
         val normalized = normalizeUrl(url).takeIf { it.isNotEmpty() } ?: return null
         val patterns = listOf(
-            Regex("(?:youtube(?:-nocookie)?\\.com/(?:embed/|v/|shorts/|live/|e/|watch\\?(?:.*&)?v=)|youtu\\.be/)([A-Za-z0-9_-]{11})", RegexOption.IGNORE_CASE),
-            Regex("[?&]v=([A-Za-z0-9_-]{11})")
+            Regex("""(?:youtube(?:-nocookie)?\.com/(?:embed/|v/|shorts/|live/|e/|watch\?(?:.*&)?v=)|youtu\.be/)([A-Za-z0-9_-]{11})""", RegexOption.IGNORE_CASE),
+            Regex("""[?&]v=([A-Za-z0-9_-]{11})""")
         )
         for (regex in patterns) {
             val match = regex.find(normalized)
@@ -71,18 +74,19 @@ object VideoEmbedUtils {
 
     fun extractYouTubeStartTime(url: String?): Int? {
         val normalized = normalizeUrl(url).takeIf { it.isNotEmpty() } ?: return null
-        val raw = Regex("[?&](?:start|t)=([^&#]+)", RegexOption.IGNORE_CASE)
+        val startParam = Regex("""[?&](?:start|t)=([^&#]+)""", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?.groupValues
             ?.getOrNull(1)
             ?: return null
 
-        raw.toIntOrNull()?.let { return it }
-        if (raw.endsWith("s", ignoreCase = true)) {
-            raw.dropLast(1).toIntOrNull()?.let { return it }
+        startParam.toIntOrNull()?.let { return it }
+        if (startParam.endsWith("s", ignoreCase = true)) {
+            startParam.dropLast(1).toIntOrNull()?.let { return it }
         }
-        val hmsMatch = Regex("(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s?)?", RegexOption.IGNORE_CASE)
-            .matchEntire(raw)
+
+        val hmsMatch = Regex("""(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?""", RegexOption.IGNORE_CASE)
+            .matchEntire(startParam)
         if (hmsMatch != null) {
             val hours = hmsMatch.groupValues[1].toIntOrNull() ?: 0
             val minutes = hmsMatch.groupValues[2].toIntOrNull() ?: 0
@@ -95,33 +99,32 @@ object VideoEmbedUtils {
 
     fun extractVimeoVideoId(url: String?): String? {
         val normalized = normalizeUrl(url).takeIf { it.isNotEmpty() } ?: return null
-        val regex = Regex("(?:player\\.vimeo\\.com/video/|vimeo\\.com/(?:channels/[^/]+/|groups/[^/]+/videos/|manage/videos/|event/|video/)?)(\\d+)", RegexOption.IGNORE_CASE)
+        val regex = Regex(
+            """(?:player\.vimeo\.com/video/|vimeo\.com/(?:channels/[^/]+/|groups/[^/]+/videos/|manage/videos/|event/|video/)?)(\d+)""",
+            RegexOption.IGNORE_CASE
+        )
         return regex.find(normalized)?.groupValues?.getOrNull(1)
     }
 
     fun extractVimeoPrivacyHash(url: String?): String? {
         val normalized = normalizeUrl(url).takeIf { it.isNotEmpty() } ?: return null
-        val queryHash = Regex("[?&]h=([A-Za-z0-9]+)")
+        val queryHash = Regex("""[?&]h=([A-Za-z0-9]+)""").find(normalized)?.groupValues?.getOrNull(1)
+        if (!queryHash.isNullOrBlank()) return queryHash
+
+        val pathHash = Regex("""vimeo\.com/\d+/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?.groupValues
             ?.getOrNull(1)
-        if (!queryHash.isNullOrBlank()) {
-            return queryHash
-        }
-        val pathHash = Regex("vimeo\\.com/\\d+/([A-Za-z0-9]+)", RegexOption.IGNORE_CASE)
-            .find(normalized)
-            ?.groupValues
-            ?.getOrNull(1)
-        return pathHash?.takeIf { !it.isBlank() }
+        return pathHash?.takeIf { it.isNotBlank() }
     }
 
     fun extractVideoThumbnailUrl(url: String?): String? {
         val normalized = normalizeUrl(url).takeIf { it.isNotEmpty() } ?: return null
-        extractYouTubeVideoId(normalized)?.let {
-            return "https://img.youtube.com/vi/$it/hqdefault.jpg"
+        extractYouTubeVideoId(normalized)?.let { ytId ->
+            return "https://img.youtube.com/vi/$ytId/hqdefault.jpg"
         }
-        extractVimeoVideoId(normalized)?.let {
-            return "https://vumbnail.com/$it.jpg"
+        extractVimeoVideoId(normalized)?.let { vimeoId ->
+            return "https://vumbnail.com/$vimeoId.jpg"
         }
         return null
     }
@@ -129,28 +132,31 @@ object VideoEmbedUtils {
     fun isDirectVideoUrl(url: String?): Boolean {
         val normalized = normalizeUrl(url).takeIf { it.isNotEmpty() } ?: return false
         val path = try {
-            URI(normalized).path?.lowercase(Locale.ROOT)
-                ?: normalized.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+            URI(normalized).path?.lowercase() ?: normalized.substringBefore('?').substringBefore('#').lowercase()
         } catch (_: Exception) {
-            normalized.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+            normalized.substringBefore('?').substringBefore('#').lowercase()
         }
-        val extensions = listOf(".mp4", ".m4v", ".webm", ".ogv", ".ogg", ".mov", ".m3u8", ".avi", ".ts")
-        return extensions.any { path.endsWith(it) }
+        return listOf(".mp4", ".m4v", ".webm", ".ogv", ".ogg", ".mov", ".m3u8", ".avi", ".ts").any {
+            path.endsWith(it)
+        }
     }
 
     fun formatEmbedUrl(url: String?): String {
         val normalized = normalizeUrl(url)
         if (normalized.isEmpty()) return ""
-        extractYouTubeVideoId(normalized)?.let { id ->
+
+        extractYouTubeVideoId(normalized)?.let { ytId ->
             val start = extractYouTubeStartTime(normalized)
-            val base = "https://www.youtube-nocookie.com/embed/$id?autoplay=1&mute=0&playsinline=1&rel=0&enablejsapi=1&fs=1"
+            val base = "https://www.youtube-nocookie.com/embed/$ytId?autoplay=1&mute=0&playsinline=1&rel=0&enablejsapi=1&fs=1"
             return if (start != null && start > 0) "$base&start=$start" else base
         }
-        extractVimeoVideoId(normalized)?.let { id ->
+
+        extractVimeoVideoId(normalized)?.let { vimeoId ->
             val hash = extractVimeoPrivacyHash(normalized)
-            val base = "https://player.vimeo.com/video/$id?autoplay=1&title=0&byline=0&portrait=0&playsinline=1"
+            val base = "https://player.vimeo.com/video/$vimeoId?autoplay=1&title=0&byline=0&portrait=0&playsinline=1"
             return if (!hash.isNullOrBlank()) "$base&h=$hash" else base
         }
+
         return normalized
     }
 
@@ -203,11 +209,9 @@ object VideoEmbedUtils {
 
     fun openVideoInExternalApp(context: Context, videoUrl: String?) {
         val normalized = normalizeUrl(videoUrl).takeIf { it.isNotEmpty() } ?: return
-        val targetUrl = extractYouTubeVideoId(normalized)?.let {
-            "https://www.youtube.com/watch?v=$it"
-        } ?: extractVimeoVideoId(normalized)?.let {
-            "https://vimeo.com/$it"
-        } ?: normalized
+        val targetUrl = extractYouTubeVideoId(normalized)?.let { "https://www.youtube.com/watch?v=$it" }
+            ?: extractVimeoVideoId(normalized)?.let { "https://vimeo.com/$it" }
+            ?: normalized
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

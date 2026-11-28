@@ -35,6 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.AsteriaApplication
 import space.o4bit.projectasteria.data.local.LaunchEntity
+import space.o4bit.projectasteria.data.repository.LaunchRepository
 import space.o4bit.projectasteria.data.worker.LaunchReminderScheduler
 import java.time.Duration
 import java.time.Instant
@@ -59,6 +60,25 @@ fun LaunchDetailScreen(
     val isReminded = remindedIds.contains(launchId)
     val pinnedIds by bgPrefs.pinnedLaunchIds.collectAsState(initial = emptySet())
     val isPinned = pinnedIds.contains(launchId)
+    val launchRepository = remember(application) {
+        LaunchRepository(
+            launchDao = launchDao,
+            sortingPreferences = application.sortingPreferences
+        )
+    }
+    var loadFailed by remember(launchId) { mutableStateOf(false) }
+    var retryNonce by remember(launchId) { mutableIntStateOf(0) }
+    LaunchedEffect(launchId, launch, retryNonce) {
+        if (launch == null) {
+            loadFailed = false
+            val fetched = launchRepository.fetchAndCacheLaunchById(launchId)
+            if (fetched == null) {
+                loadFailed = true
+            }
+        } else {
+            loadFailed = false
+        }
+    }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -102,7 +122,25 @@ fun LaunchDetailScreen(
                     .consumeWindowInsets(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                if (loadFailed) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Text(
+                            text = "Unable to load launch details",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        FilledTonalButton(onClick = { retryNonce++ }) {
+                            Text("Retry")
+                        }
+                    }
+                } else {
+                    CircularProgressIndicator()
+                }
             }
         } else {
             val configuration = LocalConfiguration.current

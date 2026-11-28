@@ -76,6 +76,17 @@ class SolarSystemRepositoryTest {
     }
 
     @Test
+    fun initializeDatabase_insertsMoreThanOneThousandBodies() = runTest {
+        coEvery { celestialBodyDao.countBodies() } returns 0
+
+        repository.initializeDatabase()
+
+        coVerify(exactly = 1) {
+            celestialBodyDao.insertBodies(match { it.size >= 1000 })
+        }
+    }
+
+    @Test
     fun initializeDatabase_doesNotInsert_whenDaoHasRecords() = runTest {
         coEvery { celestialBodyDao.countBodies() } returns 10
 
@@ -215,5 +226,27 @@ class SolarSystemRepositoryTest {
         repository.refreshBodies()
 
         coVerify(atLeast = 1) { celestialBodyDao.insertBodies(any()) }
+    }
+
+    @Test
+    fun getBodyById_notFound_returnsNull() = runTest {
+        coEvery { celestialBodyDao.getBodyById("unknown_object") } returns null
+
+        val result = repository.getBodyById("unknown_object")
+
+        org.junit.Assert.assertNull(result)
+        coVerify(exactly = 1) { celestialBodyDao.getBodyById("unknown_object") }
+    }
+
+    @Test
+    fun searchBodies_nonEmptyQuery_delegatesTrimmedQueryToDao() = runTest {
+        val trappist = fakeBodyEntity("trappist1e", "TRAPPIST-1e", isPlanet = false, type = "Exoplanet")
+        every { celestialBodyDao.searchBodies("TRAPPIST-1") } returns flowOf(listOf(trappist))
+
+        val results = repository.searchBodies("  TRAPPIST-1  ").first()
+
+        assertEquals(1, results.size)
+        assertEquals("TRAPPIST-1e", results[0].englishName)
+        io.mockk.verify(exactly = 1) { celestialBodyDao.searchBodies("TRAPPIST-1") }
     }
 }

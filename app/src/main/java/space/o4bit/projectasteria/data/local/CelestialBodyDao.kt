@@ -23,7 +23,7 @@ interface CelestialBodyDao {
     @Query("SELECT * FROM celestial_bodies WHERE id = :id LIMIT 1")
     suspend fun getBodyById(id: String): CelestialBodyEntity?
 
-    @Query("SELECT * FROM celestial_bodies WHERE englishName LIKE '%' || :query || '%' OR name LIKE '%' || :query || '%' OR bodyType LIKE '%' || :query || '%' OR alternativeName LIKE '%' || :query || '%' OR discoveredBy LIKE '%' || :query || '%' OR constellation LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%' ORDER BY isPlanet DESC, englishName ASC")
+    @Query("SELECT * FROM celestial_bodies WHERE id LIKE '%' || :query || '%' OR englishName LIKE '%' || :query || '%' OR name LIKE '%' || :query || '%' OR bodyType LIKE '%' || :query || '%' OR alternativeName LIKE '%' || :query || '%' OR aroundPlanetName LIKE '%' || :query || '%' OR discoveredBy LIKE '%' || :query || '%' OR constellation LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%' OR REPLACE(REPLACE(englishName, '-', ''), ' ', '') LIKE '%' || REPLACE(REPLACE(:query, '-', ''), ' ', '') || '%' OR REPLACE(REPLACE(name, '-', ''), ' ', '') LIKE '%' || REPLACE(REPLACE(:query, '-', ''), ' ', '') || '%' OR REPLACE(REPLACE(id, '-', ''), '_', '') LIKE '%' || REPLACE(REPLACE(:query, '-', ''), '_', '') || '%' ORDER BY isPlanet DESC, englishName ASC")
     fun searchBodies(query: String): Flow<List<CelestialBodyEntity>>
 
     @Query("SELECT COUNT(*) FROM celestial_bodies")
