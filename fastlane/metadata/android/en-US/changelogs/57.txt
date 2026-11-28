@@ -1,0 +1,3 @@
+- Space News: Read the latest space articles, blogs, and ISS reports right in the app, bookmark favorites, and browse stories by publisher
+- 3D Satellite Tracker: The ISS tab is now Satellites -- spin a live 3D Earth with day and night lighting, tap any orbiting satellite for info, and open its location in Maps
+- Cleaner, smoother design: Matching search bars across the app, new seasonal backgrounds, more planets and stars to explore, and faster navigation
