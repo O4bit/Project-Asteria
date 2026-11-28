@@ -22,26 +22,27 @@ A Free and Open Source (FOSS) Android application for space exploration using of
 ## Screenshots
 
 <p align="center">
-  <img src="images/screenshot_apod_main.png" width="200" alt="Main APOD Screen">
-  <img src="images/screenshot_apod_fullscreen.png" width="200" alt="Fullscreen Image Viewer">
-  <img src="images/screenshot_history_favorites.png" width="200" alt="History Gallery (Favorites)">
+  <img src="images/screenshot_apod_home.png" width="240" alt="APOD Home Screen">
+  <img src="images/screenshot_space_news.png" width="240" alt="Space News Reader">
+  <img src="images/screenshot_satellites_3d.png" width="240" alt="3D Satellites Globe">
 </p>
 
 <p align="center">
-  <img src="images/screenshot_iss_tracker.png" width="200" alt="ISS Live Tracker">
-  <img src="images/screenshot_history_empty.png" width="200" alt="History Gallery (Empty)">
+  <img src="images/screenshot_planet_db.png" width="240" alt="Planet Database Explorer">
+  <img src="images/screenshot_launches.png" width="240" alt="Rocket Launches Tracker">
+  <img src="images/screenshot_near_earth_objects.png" width="240" alt="Near-Earth Objects">
 </p>
 
 ## Features
 
 - **Astronomy Picture of the Day (APOD)** — daily NASA image with high-resolution support, explanations, video handling, and shareable content.
-- **Near-Earth Object (NEO) Tracking** — real-time asteroid data with miss-distance and hazard classification.
-- **Space Launch Tracker** — upcoming launch schedule via The Space Devs API with countdown animations.
-- **ISS Tracker** — live International Space Station position using the Where The ISS At? API.
-- **APOD History Gallery** — paged history of past astronomy pictures with a date picker.
-- **Home Screen Widget** — configurable widget that updates daily with the current APOD.
-- **Offline Support** — Room-powered local cache keeps content available when offline. An indicator shows when the app is running in cached mode.
-- **100% telemetry-free** — no analytics, no crash reporting to external services. Diagnostic logs stay local and are only exported on explicit user request.
+- **Space News Reader** — articles, blogs, and ISS mission reports with offline saved bookmarks, Home preview card, and auto-pulling searchable sources popup.
+- **3D Satellites Tracker** — interactive 3D Earth globe with real-time day/night lighting, orbiting stations/telescopes/weather satellites, spacecraft details, and Open in Maps.
+- **Planet & Celestial Objects Database** — searchable catalog of over 1,200 planets, moons, stars, exoplanets, and deep-sky targets.
+- **Space Launch Tracker & Widget** — upcoming launch schedule with live countdowns, launch reminders, pinned launches, and configurable home screen widgets.
+- **Near-Earth Object (NEO) Tracking** — real-time asteroid data with miss-distance, velocity, and hazard classification.
+- **APOD History Gallery & Seasonal Backgrounds** — searchable past astronomy pictures with a date picker plus optional animated seasonal backgrounds.
+- **Flavor Separation (FOSS vs. Play)** — the F-Droid (`foss`) build is 100% telemetry-free with zero trackers or Google Play Services; the Google Play (`play`) build includes anonymous Firebase Analytics and Crashlytics only for stability and feature insights.
 
 ## Installation
 
