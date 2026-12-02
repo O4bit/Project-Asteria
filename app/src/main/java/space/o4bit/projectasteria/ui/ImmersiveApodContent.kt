@@ -53,6 +53,7 @@ import space.o4bit.projectasteria.data.local.NewsArticleEntity
 import space.o4bit.projectasteria.data.model.EnhancedAstronomyPicture
 import space.o4bit.projectasteria.ui.components.AstronomyPictureCard
 import space.o4bit.projectasteria.ui.components.HomeSpaceNewsPreviewCard
+import space.o4bit.projectasteria.ui.components.LocalFloatingNavBarHeight
 import space.o4bit.projectasteria.ui.components.PinnedLaunchCard
 import space.o4bit.projectasteria.ui.viewmodels.ApodUiState
 import space.o4bit.projectasteria.utils.Constants
@@ -342,7 +343,7 @@ fun ImmersiveApodContent(
                     }
                 }
             }
-            Spacer(Modifier.height(100.dp))
+            Spacer(Modifier.height(LocalFloatingNavBarHeight.current + 24.dp))
         }
     }
 }

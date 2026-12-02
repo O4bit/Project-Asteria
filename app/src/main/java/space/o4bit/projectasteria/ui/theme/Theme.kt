@@ -2,56 +2,93 @@ package space.o4bit.projectasteria.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.core.graphics.ColorUtils
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import space.o4bit.projectasteria.util.toColorOrNull
 private val DarkColorScheme = darkColorScheme(
     primary = CosmicAccent,
+    onPrimary = Color(0xFF002435),
+    primaryContainer = Color(0xFF004D70),
+    onPrimaryContainer = Color(0xFFBDE9FF),
+    inversePrimary = Color(0xFF00618F),
     secondary = StardustSilver,
-    tertiary = NebulaViolet,
+    onSecondary = Color(0xFF162342),
+    secondaryContainer = Color(0xFF2D3C65),
+    onSecondaryContainer = Color(0xFFDCE4FF),
+    tertiary = Color(0xFFDDB8FF),
+    onTertiary = Color(0xFF300E4B),
+    tertiaryContainer = Color(0xFF4A3062),
+    onTertiaryContainer = Color(0xFFF0DBFF),
     background = SpaceBlack,
     surface = DeepSpace,
-    onPrimary = Color.Black,
-    onSecondary = Color.Black,
-    onTertiary = Color.Black,
     onBackground = StardustSilver,
-    onSurface = StardustSilver
+    onSurface = StardustSilver,
+    surfaceTint = CosmicAccent,
+    surfaceVariant = Color(0xFF38445B),
+    onSurfaceVariant = Color(0xFFBBC7DE),
+    surfaceDim = Color(0xFF0A1128),
+    surfaceBright = Color(0xFF2F3A56),
+    surfaceContainerLowest = Color(0xFF050B1B),
+    surfaceContainerLow = Color(0xFF101A31),
+    surfaceContainer = Color(0xFF152036),
+    surfaceContainerHigh = Color(0xFF1D2941),
+    surfaceContainerHighest = Color(0xFF27334D),
+    outline = Color(0xFF8391AA),
+    outlineVariant = Color(0xFF46536A)
 )
 private val LightColorScheme = lightColorScheme(
-    primary = CosmicAccent,
-    secondary = StardustSilver,
-    tertiary = NebulaViolet,
+    primary = Color(0xFF00618F),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFC9E9FF),
+    onPrimaryContainer = Color(0xFF002E47),
+    inversePrimary = CosmicAccent,
+    secondary = Color(0xFF465778),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDCE5FF),
+    onSecondaryContainer = Color(0xFF182846),
+    tertiary = Color(0xFF794085),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFF6DCFF),
+    onTertiaryContainer = Color(0xFF351743),
     background = Color.White,
     surface = Color(0xFFF8F9FA),
-    onPrimary = Color.White,
-    onSecondary = SpaceBlack,  
-    onTertiary = Color.White,  
     onBackground = SpaceBlack,
-    onSurface = SpaceBlack
+    onSurface = SpaceBlack,
+    surfaceTint = Color(0xFF00618F),
+    surfaceVariant = Color(0xFFE0E7F5),
+    onSurfaceVariant = Color(0xFF46536A),
+    surfaceDim = Color(0xFFD6DDE8),
+    surfaceBright = Color(0xFFFAFCFF),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF2F6FB),
+    surfaceContainer = Color(0xFFEBF1F8),
+    surfaceContainerHigh = Color(0xFFE4ECF6),
+    surfaceContainerHighest = Color(0xFFDDE7F3),
+    outline = Color(0xFF67758F),
+    outlineVariant = Color(0xFFBDC7DB)
 )
 @Composable
 fun ProjectAsteriaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     pureBlack: Boolean = false,
-    customAccentHex: String? = null,
-    customThemeColorHex: String? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val baseScheme = when {
+    val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -62,6 +99,7 @@ fun ProjectAsteriaTheme(
             it.copy(
                 background              = Color.Black,
                 surface                 = Color.Black,
+                surfaceVariant          = Color(0xFF171717),
                 surfaceDim              = Color.Black,
                 surfaceContainerLowest  = Color.Black,
                 surfaceContainerLow     = Color(0xFF0A0A0A),
@@ -72,16 +110,6 @@ fun ProjectAsteriaTheme(
             )
         } else it
     }
-    val schemeWithAccent = if (!dynamicColor) {
-        customAccentHex.toColorOrNull()?.let {
-            applyCustomAccent(baseScheme, it, darkTheme)
-        } ?: baseScheme
-    } else baseScheme
-    val finalScheme = if (!dynamicColor) {
-        customThemeColorHex.toColorOrNull()?.let {
-            applyCustomThemeColor(schemeWithAccent, it, darkTheme)
-        } ?: schemeWithAccent
-    } else schemeWithAccent
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -92,83 +120,17 @@ fun ProjectAsteriaTheme(
         }
     }
     MaterialTheme(
-        colorScheme = finalScheme,
+        colorScheme = colorScheme,
         typography = Typography,
-        content = content
-    )
+        shapes = AsteriaShapes
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground, content = content)
+    }
 }
-private fun applyCustomAccent(
-    colorScheme: ColorScheme,
-    accent: Color,
-    darkTheme: Boolean
-): ColorScheme {
-    val primary = accent
-    val primaryContainer = accent.adjustLightness(if (darkTheme) 0.25f else -0.25f)
-    val secondary = accent.adjustLightness(if (darkTheme) 0.15f else -0.15f)
-    val secondaryContainer = accent.adjustLightness(if (darkTheme) 0.35f else -0.35f)
-    val tertiary = accent.adjustLightness(if (darkTheme) -0.1f else 0.1f)
-    val tertiaryContainer = accent.adjustLightness(if (darkTheme) 0.4f else -0.4f)
-    return colorScheme.copy(
-        primary = primary,
-        onPrimary = primary.contrastingForeground(),
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = primaryContainer.contrastingForeground(),
-        secondary = secondary,
-        onSecondary = secondary.contrastingForeground(),
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = secondaryContainer.contrastingForeground(),
-        tertiary = tertiary,
-        onTertiary = tertiary.contrastingForeground(),
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = tertiaryContainer.contrastingForeground(),
-        surfaceTint = primary,
-        inversePrimary = primary.adjustLightness(if (darkTheme) -0.4f else 0.4f)
-    )
-}
-private fun applyCustomThemeColor(
-    colorScheme: ColorScheme,
-    themeColor: Color,
-    darkTheme: Boolean
-): ColorScheme {
-    val background = if (darkTheme) themeColor.adjustLightness(0.05f) else themeColor.adjustLightness(0.55f)
-    val surface = if (darkTheme) themeColor.adjustLightness(0.15f) else themeColor.adjustLightness(0.45f)
-    val surfaceVariant = if (darkTheme) themeColor.adjustLightness(0.25f) else themeColor.adjustLightness(0.35f)
-    val containerLowest = if (darkTheme) themeColor.adjustLightness(0.0f) else themeColor.adjustLightness(0.5f)
-    val containerLow = if (darkTheme) themeColor.adjustLightness(0.08f) else themeColor.adjustLightness(0.48f)
-    val container = if (darkTheme) themeColor.adjustLightness(0.18f) else themeColor.adjustLightness(0.42f)
-    val containerHigh = if (darkTheme) themeColor.adjustLightness(0.26f) else themeColor.adjustLightness(0.34f)
-    val containerHighest = if (darkTheme) themeColor.adjustLightness(0.32f) else themeColor.adjustLightness(0.28f)
-    val surfaceBright = if (darkTheme) themeColor.adjustLightness(0.4f) else themeColor.adjustLightness(0.12f)
-    val surfaceDim = if (darkTheme) themeColor.adjustLightness(-0.1f) else themeColor.adjustLightness(0.6f)
-    val onBackground = background.contrastingForeground()
-    val onSurface = surface.contrastingForeground()
-    val onSurfaceVariant = surfaceVariant.contrastingForeground()
-    return colorScheme.copy(
-        background = background,
-        onBackground = onBackground,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = surfaceVariant,
-        onSurfaceVariant = onSurfaceVariant,
-        surfaceTint = themeColor,
-        surfaceContainerLowest = containerLowest,
-        surfaceContainerLow = containerLow,
-        surfaceContainer = container,
-        surfaceContainerHigh = containerHigh,
-        surfaceContainerHighest = containerHighest,
-        surfaceBright = surfaceBright,
-        surfaceDim = surfaceDim
-    )
-}
-private fun Color.adjustLightness(delta: Float): Color {
-    val hsl = FloatArray(3)
-    ColorUtils.colorToHSL(this.toArgb(), hsl)
-    hsl[2] = (hsl[2] + delta).coerceIn(0f, 1f)
-    return Color(ColorUtils.HSLToColor(hsl))
-}
-private fun Color.contrastingForeground(): Color {
-    val lum = ColorUtils.calculateLuminance(this.toArgb())
-    val contrastWithWhite = 1.05 / (lum + 0.05)
-    val contrastWithBlack = (lum + 0.05) / 0.05
-    return if (contrastWithWhite >= contrastWithBlack) Color.White else Color.Black
-}
+private val AsteriaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)

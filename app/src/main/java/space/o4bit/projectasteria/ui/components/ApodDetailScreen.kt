@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -45,8 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,18 +132,14 @@ fun ApodDetailScreen(
             Scaffold(
                 containerColor = Color.Transparent,
                 topBar = {
-                    TopAppBar(
+                    AsteriaHeader(
                         title = {
-                            Text(
-                                text = currentApod?.astronomyPicture?.title ?: "APOD",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            AsteriaTopBarTitle(
+                                text = currentApod?.astronomyPicture?.title ?: "APOD"
                             )
                         },
                         navigationIcon = {
-                            IconButton(onClick = onBackClick) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
+                            AsteriaBackButton(onClick = onBackClick)
                         },
                         actions = {
                             if (currentApod != null) {
@@ -180,11 +173,7 @@ fun ApodDetailScreen(
                                     Icon(Icons.Default.Share, contentDescription = "Share")
                                 }
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        )
+                        }
                     )
                 }
             ) { innerPadding ->
@@ -195,7 +184,7 @@ fun ApodDetailScreen(
                             .padding(innerPadding),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator()
+                        AsteriaLoadingIndicator()
                     }
                 } else if (currentApod == null) {
                     Box(
@@ -257,16 +246,18 @@ fun ApodDetailScreen(
                             contentPadding = innerPadding
                         ) {
                             item {
-                                ApodMediaHeader(
-                                    mediaType = pic.mediaType,
-                                    url = pic.url,
-                                    hdUrl = pic.hdUrl,
-                                    thumbnail = pic.thumbnail,
-                                    title = pic.title,
-                                    isExpanded = false,
-                                    onImageClick = { showFullscreen = true },
-                                    onFullscreenVideoClick = { showFullscreen = true }
-                                )
+                                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    ApodMediaHeader(
+                                        mediaType = pic.mediaType,
+                                        url = pic.url,
+                                        hdUrl = pic.hdUrl,
+                                        thumbnail = pic.thumbnail,
+                                        title = pic.title,
+                                        isExpanded = false,
+                                        onImageClick = { showFullscreen = true },
+                                        onFullscreenVideoClick = { showFullscreen = true }
+                                    )
+                                }
                             }
                             item {
                                 Column(modifier = Modifier.padding(16.dp)) {

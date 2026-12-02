@@ -8,6 +8,7 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Url
 import space.o4bit.projectasteria.data.model.launch.Launch
 import space.o4bit.projectasteria.data.model.launch.LaunchResponse
 import java.util.concurrent.TimeUnit
@@ -23,8 +24,16 @@ interface SpaceLaunchService {
         @Path("id") id: String,
         @Query("mode") mode: String = "detailed"
     ): Launch
+
+    @GET
+    suspend fun getLaunchByUrl(
+        @Url url: String,
+        @Query("mode") mode: String = "detailed"
+    ): Launch
+
     companion object {
         private const val BASE_URL = "https://lldev.thespacedevs.com/2.2.0/"
+        const val PROD_BASE_URL = "https://ll.thespacedevs.com/2.2.0/"
         fun create(): SpaceLaunchService {
             val logger = HttpLoggingInterceptor().apply {
                 level = if (space.o4bit.projectasteria.BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE

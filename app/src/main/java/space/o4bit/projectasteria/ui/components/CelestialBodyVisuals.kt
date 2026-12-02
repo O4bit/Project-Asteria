@@ -1,5 +1,12 @@
 package space.o4bit.projectasteria.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,10 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -25,32 +34,33 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Composable
 fun CelestialBodyVisual(
     body: CelestialBodyEntity,
     modifier: Modifier = Modifier,
     showStarfield: Boolean = true,
-    preferProceduralOnly: Boolean = false
+    preferProceduralOnly: Boolean = false,
+    animate: Boolean = false
 ) {
-    val hasDirectPhoto = remember(body.id, body.englishName) {
-        CelestialBodyImageProvider.hasDirectPhotograph(body)
-    }
-    val resolvedUrl = remember(body.id, body.imageUrl) {
-        body.imageUrl.ifBlank { CelestialBodyImageProvider.resolveImageUrl(body) }
+    val directPhotoUrl = remember(body.id, body.englishName) {
+        CelestialBodyImageProvider.resolveDirectPhotoUrl(body)
     }
 
     Box(modifier = modifier) {
         CelestialBodyArtwork(
             body = body,
             showStarfield = showStarfield,
+            animate = animate,
             modifier = Modifier.fillMaxSize()
         )
-        if (!preferProceduralOnly && resolvedUrl.isNotBlank()) {
+        if (!preferProceduralOnly && !directPhotoUrl.isNullOrBlank()) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(resolvedUrl)
+                    .data(directPhotoUrl)
                     .crossfade(true)
                     .build(),
                 contentDescription = body.englishName,
@@ -65,11 +75,35 @@ fun CelestialBodyVisual(
 fun CelestialBodyArtwork(
     body: CelestialBodyEntity,
     modifier: Modifier = Modifier,
-    showStarfield: Boolean = true
+    showStarfield: Boolean = true,
+    animate: Boolean = false
 ) {
     val seed = remember(body.id, body.englishName) {
         abs((body.id.lowercase() + "#" + body.englishName.lowercase()).hashCode()).coerceAtLeast(1)
     }
+
+    val transition = if (animate) {
+        rememberInfiniteTransition(label = "celestialBodyMotion")
+    } else null
+
+    val driftState = transition?.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 24000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "celestialDrift"
+    )
+    val pulseState = transition?.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "celestialPulse"
+    )
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -77,9 +111,11 @@ fun CelestialBodyArtwork(
         val minDim = min(w, h)
         if (minDim <= 0f) return@Canvas
         val center = Offset(w / 2f, h / 2f)
+        val phase = driftState?.value ?: 0f
+        val pulse = pulseState?.value ?: 1f
 
         if (showStarfield) {
-            drawSpaceBackdrop(seed, w, h, center, minDim, body)
+            drawSpaceBackdrop(seed, w, h, center, minDim, body, phase)
         }
 
         val normId = body.id.trim().lowercase()
@@ -87,36 +123,36 @@ fun CelestialBodyArtwork(
         val typeLower = body.bodyType.trim().lowercase()
 
         when {
-            normId == "soleil" || normName == "sun" -> drawSun(center, minDim)
+            normId == "soleil" || normName == "sun" -> drawSun(center, minDim, phase, pulse)
             normId == "mercure" || normName == "mercury" -> drawMercury(center, minDim, seed)
-            normId == "venus" || normName == "venus" -> drawVenus(center, minDim, seed)
-            normId == "terre" || normName == "earth" -> drawEarth(center, minDim, seed)
+            normId == "venus" || normName == "venus" -> drawVenus(center, minDim, seed, phase)
+            normId == "terre" || normName == "earth" -> drawEarth(center, minDim, seed, phase)
             normId == "mars" || normName == "mars" -> drawMars(center, minDim, seed)
-            normId == "jupiter" || normName == "jupiter" -> drawJupiter(center, minDim)
-            normId == "saturne" || normName == "saturn" -> drawSaturn(center, minDim)
+            normId == "jupiter" || normName == "jupiter" -> drawJupiter(center, minDim, phase)
+            normId == "saturne" || normName == "saturn" -> drawSaturn(center, minDim, phase)
             normId == "uranus" || normName == "uranus" -> drawUranus(center, minDim)
-            normId == "neptune" || normName == "neptune" -> drawNeptune(center, minDim)
+            normId == "neptune" || normName == "neptune" -> drawNeptune(center, minDim, phase)
             normId == "pluton" || normName == "pluto" -> drawPluto(center, minDim)
             normId == "haumea" || normName == "haumea" -> drawHaumea(center, minDim)
             normId == "ceres" || normName == "ceres" -> drawCeres(center, minDim, seed)
             normId == "lune" || normName == "moon" -> drawLunarBody(center, minDim, seed)
-            normId == "io" -> drawIo(center, minDim, seed)
+            normId == "io" -> drawIo(center, minDim, seed, pulse)
             normId == "europe" || normName == "europa" -> drawEuropa(center, minDim, seed)
             normId == "titan" -> drawTitan(center, minDim)
-            normId == "encelade" || normName == "enceladus" -> drawEnceladus(center, minDim)
-            typeLower == "star" -> drawProceduralStar(body, center, minDim, seed)
-            typeLower == "comet" -> drawProceduralComet(center, minDim, seed)
-            typeLower == "deep sky" || typeLower == "deep sky object" -> drawProceduralDeepSky(body, center, minDim, seed)
-            typeLower == "exoplanet" -> drawProceduralExoplanet(body, center, minDim, seed)
-            typeLower == "dwarf planet" -> drawProceduralDwarfPlanet(body, center, minDim, seed)
+            normId == "encelade" || normName == "enceladus" -> drawEnceladus(center, minDim, pulse)
+            typeLower == "star" -> drawProceduralStar(body, center, minDim, seed, phase, pulse)
+            typeLower == "comet" -> drawProceduralComet(center, minDim, seed, pulse)
+            typeLower == "deep sky" || typeLower == "deep sky object" -> drawProceduralDeepSky(body, center, minDim, seed, phase, pulse)
+            typeLower == "exoplanet" -> drawProceduralExoplanet(body, center, minDim, seed, phase, pulse)
+            typeLower == "dwarf planet" -> drawProceduralDwarfPlanet(center, minDim, seed)
             typeLower == "moon" -> {
                 if (body.meanRadius >= 250.0) {
-                    drawSphericalMoon(body, center, minDim, seed)
+                    drawSphericalMoon(center, minDim, seed)
                 } else {
                     drawProceduralAsteroid(body, center, minDim, seed)
                 }
             }
-            typeLower == "planet" -> drawProceduralExoplanet(body, center, minDim, seed)
+            typeLower == "planet" -> drawProceduralExoplanet(body, center, minDim, seed, phase, pulse)
             else -> drawProceduralAsteroid(body, center, minDim, seed)
         }
     }
@@ -128,173 +164,244 @@ private fun DrawScope.drawSpaceBackdrop(
     h: Float,
     center: Offset,
     minDim: Float,
-    body: CelestialBodyEntity
+    body: CelestialBodyEntity,
+    phase: Float
 ) {
-    val accentHue = when (body.bodyType.lowercase()) {
-        "star" -> Color(0xFF1F1630)
-        "exoplanet" -> Color(0xFF0E1D34)
-        "deep sky", "deep sky object" -> Color(0xFF1A102E)
-        "comet" -> Color(0xFF0A2430)
-        else -> Color(0xFF0D1526)
+    val (accentPrimary, accentSecondary) = when (body.bodyType.lowercase()) {
+        "star" -> Color(0xFF28183D) to Color(0xFF141838)
+        "exoplanet" -> Color(0xFF122342) to Color(0xFF1C1336)
+        "deep sky", "deep sky object" -> Color(0xFF22133B) to Color(0xFF0C2438)
+        "comet" -> Color(0xFF0B2938) to Color(0xFF151C36)
+        else -> Color(0xFF0E182D) to Color(0xFF141229)
     }
     drawRect(
         brush = Brush.radialGradient(
-            colors = listOf(accentHue, Color(0xFF070B14), Color(0xFF04060C)),
+            colors = listOf(accentPrimary, Color(0xFF060912), Color(0xFF020409)),
             center = center,
-            radius = minDim * 0.95f
+            radius = minDim * 1.05f
         ),
         size = Size(w, h)
     )
-    val starCount = 26
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(accentSecondary.copy(alpha = 0.55f), Color.Transparent),
+            center = Offset(w * (0.25f + (seed % 5) * 0.12f), h * (0.28f + ((seed / 7) % 4) * 0.14f)),
+            radius = minDim * 0.72f
+        ),
+        radius = minDim * 0.72f,
+        center = Offset(w * (0.25f + (seed % 5) * 0.12f), h * (0.28f + ((seed / 7) % 4) * 0.14f))
+    )
+    val starCount = 34
     for (i in 0 until starCount) {
         val h1 = abs((seed * 31 + i * 997).hashCode())
         val h2 = abs((seed * 73 + i * 409).hashCode())
         val sx = (h1 % 1000) / 1000f * w
         val sy = (h2 % 1000) / 1000f * h
-        val starRadius = (0.6f + (h1 % 5) * 0.35f) * (minDim / 120f).coerceIn(0.6f, 2.2f)
-        val alpha = 0.25f + (h2 % 70) / 100f
-        val starColor = when (i % 5) {
-            0 -> Color(0xFFBFD9FF).copy(alpha = alpha)
-            1 -> Color(0xFFFFE5B4).copy(alpha = alpha)
+        val starRadius = (0.55f + (h1 % 5) * 0.34f) * (minDim / 120f).coerceIn(0.6f, 2.2f)
+        val twinkle = 0.82f + 0.18f * sin(phase * 2f * PI.toFloat() * (1 + i % 3) + i)
+        val alpha = (0.22f + (h2 % 68) / 100f) * twinkle
+        val starColor = when (i % 6) {
+            0 -> Color(0xFFBAD7FF).copy(alpha = alpha)
+            1 -> Color(0xFFFFE4B5).copy(alpha = alpha)
+            2 -> Color(0xFFE1BEE7).copy(alpha = alpha)
             else -> Color.White.copy(alpha = alpha)
         }
-        drawCircle(color = starColor, radius = starRadius, center = Offset(sx, sy))
+        val starOffset = Offset(sx, sy)
+        drawCircle(color = starColor, radius = starRadius, center = starOffset)
+        if (i % 11 == 0) {
+            val glintLen = starRadius * 4.2f
+            drawLine(
+                color = starColor.copy(alpha = alpha * 0.55f),
+                start = Offset(sx - glintLen, sy),
+                end = Offset(sx + glintLen, sy),
+                strokeWidth = (starRadius * 0.5f).coerceAtLeast(0.8f)
+            )
+            drawLine(
+                color = starColor.copy(alpha = alpha * 0.55f),
+                start = Offset(sx, sy - glintLen),
+                end = Offset(sx, sy + glintLen),
+                strokeWidth = (starRadius * 0.5f).coerceAtLeast(0.8f)
+            )
+        }
     }
 }
 
-private fun DrawScope.drawSun(center: Offset, minDim: Float) {
-    val r = minDim * 0.33f
+private fun DrawScope.drawSun(
+    center: Offset,
+    minDim: Float,
+    phase: Float,
+    pulse: Float
+) {
+    val r = minDim * 0.32f
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0x88FF9800),
+                Color(0x99FF9800),
                 Color(0x44FF5722),
+                Color(0x14FF3D00),
                 Color.Transparent
             ),
             center = center,
-            radius = r * 1.65f
+            radius = r * 1.75f * pulse
         ),
-        radius = r * 1.65f,
+        radius = r * 1.75f * pulse,
         center = center
     )
-    for (i in 0 until 8) {
-        val angle = (i * 45f) * (PI.toFloat() / 180f)
-        val flareStart = Offset(center.x + cos(angle) * r * 0.85f, center.y + sin(angle) * r * 0.85f)
-        val flareEnd = Offset(center.x + cos(angle) * r * 1.32f, center.y + sin(angle) * r * 1.32f)
-        drawLine(
-            color = Color(0x66FFAB40),
-            start = flareStart,
-            end = flareEnd,
-            strokeWidth = r * 0.12f
+
+    for (i in 0 until 6) {
+        val baseAngle = (i * 60f + phase * 36f) * (PI.toFloat() / 180f)
+        val p1 = Offset(center.x + cos(baseAngle - 0.16f) * r * 0.94f, center.y + sin(baseAngle - 0.16f) * r * 0.94f)
+        val ctrl = Offset(center.x + cos(baseAngle) * r * (1.28f + (i % 2) * 0.12f), center.y + sin(baseAngle) * r * (1.28f + (i % 2) * 0.12f))
+        val p2 = Offset(center.x + cos(baseAngle + 0.16f) * r * 0.94f, center.y + sin(baseAngle + 0.16f) * r * 0.94f)
+        val loopPath = Path().apply {
+            moveTo(p1.x, p1.y)
+            quadraticTo(ctrl.x, ctrl.y, p2.x, p2.y)
+        }
+        drawPath(
+            path = loopPath,
+            color = Color(0x77FF8A33),
+            style = Stroke(width = r * 0.055f, cap = StrokeCap.Round)
         )
     }
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFFFFFDE7),
-                Color(0xFFFFEE58),
-                Color(0xFFFF9800),
-                Color(0xFFE65100)
+
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
+    clipPath(spherePath) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFFDE7),
+                    Color(0xFFFFEE58),
+                    Color(0xFFFF9800),
+                    Color(0xFFE65100)
+                ),
+                center = Offset(center.x - r * 0.14f, center.y - r * 0.14f),
+                radius = r * 1.15f
             ),
-            center = Offset(center.x - r * 0.15f, center.y - r * 0.15f),
-            radius = r * 1.15f
-        ),
-        radius = r,
-        center = center
-    )
+            radius = r,
+            center = center
+        )
+        for (i in 0 until 14) {
+            val a = ((i * 137) % 360) * (PI.toFloat() / 180f)
+            val d = r * (0.18f + (i % 5) * 0.15f)
+            val cellCenter = Offset(center.x + cos(a) * d, center.y + sin(a) * d)
+            drawCircle(
+                color = if (i % 2 == 0) Color(0x33FFF9C4) else Color(0x28D84315),
+                radius = r * (0.08f + (i % 3) * 0.04f),
+                center = cellCenter
+            )
+        }
+        drawAtmosphericLimb(center, r, Color(0x88FF6D00))
+    }
 }
 
 private fun DrawScope.drawMercury(center: Offset, minDim: Float, seed: Int) {
     val r = minDim * 0.31f
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(
         center = center,
         radius = r,
-        highlight = Color(0xFFD7CCC8),
-        midtone = Color(0xFF9E948E),
-        shadow = Color(0xFF3E3734),
+        highlight = Color(0xFFE0D6D2),
+        midtone = Color(0xFF9C918B),
+        shadow = Color(0xFF3A332F),
         atmosphere = Color(0x22CFD8DC)
     )
-    drawCratersOnSphere(center, r, seed, Color(0xFF6D635E), Color(0xFFBDB3AE), 7)
+    clipPath(spherePath) {
+        drawCratersOnSphere(center, r, seed, Color(0xFF5D544F), Color(0xFFD7CCC8), 9)
+        drawTerminatorShadow(center, r)
+    }
 }
 
-private fun DrawScope.drawVenus(center: Offset, minDim: Float, seed: Int) {
+private fun DrawScope.drawVenus(
+    center: Offset,
+    minDim: Float,
+    seed: Int,
+    phase: Float
+) {
     val r = minDim * 0.33f
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color(0x44FFD54F), Color.Transparent),
+            colors = listOf(Color(0x55FFD54F), Color.Transparent),
             center = center,
-            radius = r * 1.25f
+            radius = r * 1.28f
         ),
-        radius = r * 1.25f,
+        radius = r * 1.28f,
         center = center
     )
     drawBandedSphere(
         center = center,
         radius = r,
-        baseColors = listOf(Color(0xFFFFF3E0), Color(0xFFFFCC80), Color(0xFFE69A45), Color(0xFF8D4E18)),
-        bandColors = listOf(Color(0x55FFE0B2), Color(0x44D9822B), Color(0x55FFF8E1)),
+        baseColors = listOf(Color(0xFFFFF8E1), Color(0xFFFFCC80), Color(0xFFE69A45), Color(0xFF8D4E18)),
+        bandColors = listOf(Color(0x55FFE0B2), Color(0x44D9822B), Color(0x66FFF8E1)),
         seed = seed,
-        tiltDegrees = -8f
+        tiltDegrees = -8f,
+        phase = phase,
+        atmosphereRim = Color(0x66FFE082)
     )
 }
 
-private fun DrawScope.drawEarth(center: Offset, minDim: Float, seed: Int) {
+private fun DrawScope.drawEarth(
+    center: Offset,
+    minDim: Float,
+    seed: Int,
+    phase: Float
+) {
     val r = minDim * 0.33f
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color(0x554FC3F7), Color.Transparent),
+            colors = listOf(Color(0x664FC3F7), Color.Transparent),
             center = center,
-            radius = r * 1.24f
+            radius = r * 1.28f
         ),
-        radius = r * 1.24f,
+        radius = r * 1.28f,
         center = center
     )
     val spherePath = Path().apply {
-        addOval(androidx.compose.ui.geometry.Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
     }
     clipPath(spherePath) {
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF29B6F6), Color(0xFF0277BD), Color(0xFF013A63), Color(0xFF001529)),
-                center = Offset(center.x - r * 0.3f, center.y - r * 0.3f),
-                radius = r * 1.35f
+                colors = listOf(Color(0xFF38C4FF), Color(0xFF0277BD), Color(0xFF013A63), Color(0xFF001428)),
+                center = Offset(center.x - r * 0.32f, center.y - r * 0.32f),
+                radius = r * 1.38f
             ),
             radius = r,
             center = center
         )
-        drawCircle(
-            color = Color(0xCC43A047),
-            radius = r * 0.38f,
-            center = Offset(center.x - r * 0.25f, center.y - r * 0.15f)
-        )
-        drawCircle(
-            color = Color(0xCC66BB6A),
-            radius = r * 0.28f,
-            center = Offset(center.x + r * 0.22f, center.y + r * 0.1f)
-        )
-        drawCircle(
-            color = Color(0xBBD4A359),
-            radius = r * 0.22f,
-            center = Offset(center.x + r * 0.15f, center.y - r * 0.25f)
+        drawCircle(color = Color(0xD93E9E47), radius = r * 0.36f, center = Offset(center.x - r * 0.28f, center.y - r * 0.14f))
+        drawCircle(color = Color(0xD95BB662), radius = r * 0.25f, center = Offset(center.x - r * 0.12f, center.y + r * 0.22f))
+        drawCircle(color = Color(0xD966BB6A), radius = r * 0.29f, center = Offset(center.x + r * 0.24f, center.y + r * 0.08f))
+        drawCircle(color = Color(0xCCD4A359), radius = r * 0.20f, center = Offset(center.x + r * 0.18f, center.y - r * 0.24f))
+
+        drawOval(
+            color = Color(0xEBFFFFFF),
+            topLeft = Offset(center.x - r * 0.56f, center.y - r * 1.05f),
+            size = Size(r * 1.12f, r * 0.30f)
         )
         drawOval(
-            color = Color(0xE6FFFFFF),
-            topLeft = Offset(center.x - r * 0.55f, center.y - r * 1.05f),
-            size = Size(r * 1.1f, r * 0.32f)
+            color = Color(0xE0FFFFFF),
+            topLeft = Offset(center.x - r * 0.52f, center.y + r * 0.79f),
+            size = Size(r * 1.04f, r * 0.28f)
         )
-        drawOval(
-            color = Color(0xD9FFFFFF),
-            topLeft = Offset(center.x - r * 0.5f, center.y + r * 0.78f),
-            size = Size(r * 1.0f, r * 0.3f)
-        )
-        for (i in 0 until 3) {
-            val cy = center.y + (i - 1) * r * 0.42f
-            drawOval(
-                color = Color(0x55FFFFFF),
-                topLeft = Offset(center.x - r * 0.85f + (seed % 3) * r * 0.1f, cy - r * 0.08f),
-                size = Size(r * 1.3f, r * 0.16f)
+        val cloudDrift = sin(phase * 2f * PI.toFloat()) * r * 0.14f
+        for (i in 0 until 4) {
+            val cy = center.y + (i - 1.5f) * r * 0.36f
+            val wave = Path().apply {
+                val xStart = center.x - r * 1.1f + cloudDrift + (seed % 3) * r * 0.08f
+                moveTo(xStart, cy)
+                quadraticTo(center.x, cy - r * 0.12f, xStart + r * 1.9f, cy + r * 0.05f)
+            }
+            drawPath(
+                path = wave,
+                color = Color(0x66FFFFFF),
+                style = Stroke(width = r * 0.10f, cap = StrokeCap.Round)
             )
         }
+        drawAtmosphericLimb(center, r, Color(0x994FC3F7))
         drawTerminatorShadow(center, r)
     }
 }
@@ -303,122 +410,112 @@ private fun DrawScope.drawMars(center: Offset, minDim: Float, seed: Int) {
     val r = minDim * 0.32f
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color(0x44FF8A65), Color.Transparent),
+            colors = listOf(Color(0x55FF8A65), Color.Transparent),
             center = center,
-            radius = r * 1.2f
+            radius = r * 1.24f
         ),
-        radius = r * 1.2f,
+        radius = r * 1.24f,
         center = center
     )
     val spherePath = Path().apply {
-        addOval(androidx.compose.ui.geometry.Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
     }
     clipPath(spherePath) {
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFFAB91), Color(0xFFE65100), Color(0xFF8D2B0B), Color(0xFF3A1004)),
+                colors = listOf(Color(0xFFFFB299), Color(0xFFE65100), Color(0xFF8D2B0B), Color(0xFF3A1004)),
                 center = Offset(center.x - r * 0.28f, center.y - r * 0.28f),
-                radius = r * 1.35f
+                radius = r * 1.38f
             ),
             radius = r,
             center = center
         )
         drawOval(
-            color = Color(0x664E1A07),
-            topLeft = Offset(center.x - r * 0.35f, center.y - r * 0.1f),
-            size = Size(r * 0.85f, r * 0.38f)
+            color = Color(0x6E4E1A07),
+            topLeft = Offset(center.x - r * 0.38f, center.y - r * 0.12f),
+            size = Size(r * 0.88f, r * 0.36f)
+        )
+        val canyonPath = Path().apply {
+            moveTo(center.x - r * 0.45f, center.y + r * 0.12f)
+            quadraticTo(center.x - r * 0.05f, center.y + r * 0.24f, center.x + r * 0.38f, center.y + r * 0.14f)
+        }
+        drawPath(
+            path = canyonPath,
+            color = Color(0x993E1205),
+            style = Stroke(width = r * 0.055f, cap = StrokeCap.Round)
         )
         drawOval(
-            color = Color(0xE6FFF8E1),
+            color = Color(0xEBFFF8E1),
             topLeft = Offset(center.x - r * 0.42f, center.y - r * 1.02f),
             size = Size(r * 0.84f, r * 0.24f)
         )
-        drawCratersOnSphere(center, r, seed, Color(0x554E1A07), Color(0x44FFCCBC), 4)
+        drawCratersOnSphere(center, r, seed, Color(0x554E1A07), Color(0x55FFCCBC), 5)
+        drawAtmosphericLimb(center, r, Color(0x66FF8A65))
         drawTerminatorShadow(center, r)
     }
 }
 
-private fun DrawScope.drawJupiter(center: Offset, minDim: Float) {
+private fun DrawScope.drawJupiter(center: Offset, minDim: Float, phase: Float) {
     val r = minDim * 0.35f
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawBandedSphere(
         center = center,
         radius = r,
         baseColors = listOf(Color(0xFFFFF8E1), Color(0xFFE0B684), Color(0xFFB86B35), Color(0xFF4E2A14)),
         bandColors = listOf(
-            Color(0xAAFFF3E0),
-            Color(0xAAAF5926),
-            Color(0xAAFFE0B2),
-            Color(0xAA8D4018),
-            Color(0xAAFFF8E1),
-            Color(0xAAC77843)
+            Color(0xB8FFF3E0),
+            Color(0xB8AF5926),
+            Color(0xB8FFE0B2),
+            Color(0xB88D4018),
+            Color(0xB8FFF8E1),
+            Color(0xB8C77843)
         ),
         seed = 42,
-        tiltDegrees = -3f
+        tiltDegrees = -3f,
+        phase = phase,
+        atmosphereRim = Color(0x44FFE0B2)
     )
-    drawOval(
-        color = Color(0xFFD84315),
-        topLeft = Offset(center.x + r * 0.05f, center.y + r * 0.12f),
-        size = Size(r * 0.38f, r * 0.22f)
-    )
-    drawOval(
-        color = Color(0xFFFFAB91),
-        topLeft = Offset(center.x + r * 0.11f, center.y + r * 0.16f),
-        size = Size(r * 0.26f, r * 0.14f),
-        style = Stroke(width = r * 0.03f)
-    )
+    clipPath(spherePath) {
+        val spotShift = sin(phase * 2f * PI.toFloat()) * r * 0.06f
+        val spotLeft = center.x + r * 0.05f + spotShift
+        val spotTop = center.y + r * 0.12f
+        drawOval(
+            color = Color(0xFFD84315),
+            topLeft = Offset(spotLeft, spotTop),
+            size = Size(r * 0.38f, r * 0.22f)
+        )
+        drawOval(
+            color = Color(0xFFFFAB91),
+            topLeft = Offset(spotLeft + r * 0.06f, spotTop + r * 0.04f),
+            size = Size(r * 0.26f, r * 0.14f),
+            style = Stroke(width = r * 0.028f)
+        )
+        drawOval(
+            color = Color(0xCCBF360C),
+            topLeft = Offset(spotLeft + r * 0.12f, spotTop + r * 0.07f),
+            size = Size(r * 0.14f, r * 0.08f)
+        )
+        drawTerminatorShadow(center, r)
+    }
 }
 
-private fun DrawScope.drawSaturn(center: Offset, minDim: Float) {
-    val r = minDim * 0.25f
+private fun DrawScope.drawSaturn(center: Offset, minDim: Float, phase: Float) {
+    val r = minDim * 0.24f
     val ringTilt = -22f
-    rotate(ringTilt, center) {
-        drawArc(
-            color = Color(0x99E6C994),
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(center.x - r * 1.75f, center.y - r * 0.52f),
-            size = Size(r * 3.5f, r * 1.04f),
-            style = Stroke(width = r * 0.22f)
-        )
-        drawArc(
-            color = Color(0xCCFFE0B2),
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(center.x - r * 1.42f, center.y - r * 0.4f),
-            size = Size(r * 2.84f, r * 0.8f),
-            style = Stroke(width = r * 0.16f)
-        )
-    }
+    drawPlanetaryRingsBack(center, r, ringTilt, Color(0xFFEAD2A4), Color(0xFFFFE4B5))
     drawBandedSphere(
         center = center,
         radius = r,
         baseColors = listOf(Color(0xFFFFF8E1), Color(0xFFE6C280), Color(0xFFB58942), Color(0xFF4F3815)),
         bandColors = listOf(Color(0x88FFF3E0), Color(0x88C89D54), Color(0x88FFE0B2), Color(0x889C712B)),
         seed = 77,
-        tiltDegrees = ringTilt
+        tiltDegrees = ringTilt,
+        phase = phase,
+        atmosphereRim = Color(0x44FFE0B2)
     )
-    rotate(ringTilt, center) {
-        drawArc(
-            color = Color(0xDDFFE0B2),
-            startAngle = 0f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(center.x - r * 1.42f, center.y - r * 0.4f),
-            size = Size(r * 2.84f, r * 0.8f),
-            style = Stroke(width = r * 0.16f)
-        )
-        drawArc(
-            color = Color(0xAAE6C994),
-            startAngle = 0f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(center.x - r * 1.75f, center.y - r * 0.52f),
-            size = Size(r * 3.5f, r * 1.04f),
-            style = Stroke(width = r * 0.22f)
-        )
-    }
+    drawPlanetaryRingsFront(center, r, ringTilt, Color(0xFFEAD2A4), Color(0xFFFFE4B5))
 }
 
 private fun DrawScope.drawUranus(center: Offset, minDim: Float) {
@@ -430,18 +527,20 @@ private fun DrawScope.drawUranus(center: Offset, minDim: Float) {
             startAngle = 180f,
             sweepAngle = 180f,
             useCenter = false,
-            topLeft = Offset(center.x - r * 1.45f, center.y - r * 0.32f),
-            size = Size(r * 2.9f, r * 0.64f),
-            style = Stroke(width = r * 0.07f)
+            topLeft = Offset(center.x - r * 1.48f, center.y - r * 0.34f),
+            size = Size(r * 2.96f, r * 0.68f),
+            style = Stroke(width = r * 0.06f)
         )
     }
-    drawLitSphere(
+    drawBandedSphere(
         center = center,
         radius = r,
-        highlight = Color(0xFFE0F7FA),
-        midtone = Color(0xFF4DD0E1),
-        shadow = Color(0xFF006064),
-        atmosphere = Color(0x4480DEEA)
+        baseColors = listOf(Color(0xFFE0F7FA), Color(0xFF4DD0E1), Color(0xFF0097A7), Color(0xFF004D56)),
+        bandColors = listOf(Color(0x33B2EBF2), Color(0x3326C6DA), Color(0x33E0F7FA)),
+        seed = 64,
+        tiltDegrees = ringTilt - 90f,
+        phase = 0f,
+        atmosphereRim = Color(0x6680DEEA)
     )
     rotate(ringTilt, center) {
         drawArc(
@@ -449,55 +548,75 @@ private fun DrawScope.drawUranus(center: Offset, minDim: Float) {
             startAngle = 0f,
             sweepAngle = 180f,
             useCenter = false,
-            topLeft = Offset(center.x - r * 1.45f, center.y - r * 0.32f),
-            size = Size(r * 2.9f, r * 0.64f),
-            style = Stroke(width = r * 0.07f)
+            topLeft = Offset(center.x - r * 1.48f, center.y - r * 0.34f),
+            size = Size(r * 2.96f, r * 0.68f),
+            style = Stroke(width = r * 0.06f)
         )
     }
 }
 
-private fun DrawScope.drawNeptune(center: Offset, minDim: Float) {
+private fun DrawScope.drawNeptune(center: Offset, minDim: Float, phase: Float) {
     val r = minDim * 0.32f
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawBandedSphere(
         center = center,
         radius = r,
         baseColors = listOf(Color(0xFF82B1FF), Color(0xFF2962FF), Color(0xFF0D2B8C), Color(0xFF051142)),
-        bandColors = listOf(Color(0x55448AFF), Color(0x661565C0), Color(0x4482B1FF)),
+        bandColors = listOf(Color(0x55448AFF), Color(0x661565C0), Color(0x5582B1FF)),
         seed = 99,
-        tiltDegrees = -14f
+        tiltDegrees = -14f,
+        phase = phase,
+        atmosphereRim = Color(0x7782B1FF)
     )
-    drawOval(
-        color = Color(0xAA081B5E),
-        topLeft = Offset(center.x - r * 0.32f, center.y - r * 0.05f),
-        size = Size(r * 0.36f, r * 0.2f)
-    )
-    drawOval(
-        color = Color(0xAAFFFFFF),
-        topLeft = Offset(center.x - r * 0.26f, center.y - r * 0.1f),
-        size = Size(r * 0.42f, r * 0.06f)
-    )
+    clipPath(spherePath) {
+        drawOval(
+            color = Color(0xB807195C),
+            topLeft = Offset(center.x - r * 0.32f, center.y - r * 0.05f),
+            size = Size(r * 0.36f, r * 0.2f)
+        )
+        drawOval(
+            color = Color(0xCCFFFFFF),
+            topLeft = Offset(center.x - r * 0.26f, center.y - r * 0.1f),
+            size = Size(r * 0.44f, r * 0.055f)
+        )
+        drawTerminatorShadow(center, r)
+    }
 }
 
 private fun DrawScope.drawPluto(center: Offset, minDim: Float) {
     val r = minDim * 0.31f
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(
         center = center,
         radius = r,
         highlight = Color(0xFFEFEBE9),
         midtone = Color(0xFFA1887F),
         shadow = Color(0xFF3E2723),
-        atmosphere = Color(0x3381D4FA)
+        atmosphere = Color(0x4481D4FA)
     )
-    drawCircle(
-        color = Color(0xD9FFF8E1),
-        radius = r * 0.24f,
-        center = Offset(center.x + r * 0.05f, center.y + r * 0.15f)
-    )
-    drawCircle(
-        color = Color(0xD9FFF8E1),
-        radius = r * 0.22f,
-        center = Offset(center.x + r * 0.24f, center.y + r * 0.12f)
-    )
+    clipPath(spherePath) {
+        drawCircle(
+            color = Color(0x885D291C),
+            radius = r * 0.34f,
+            center = Offset(center.x - r * 0.28f, center.y + r * 0.24f)
+        )
+        drawCircle(
+            color = Color(0xE0FFF8E1),
+            radius = r * 0.23f,
+            center = Offset(center.x + r * 0.06f, center.y + r * 0.14f)
+        )
+        drawCircle(
+            color = Color(0xE0FFF8E1),
+            radius = r * 0.21f,
+            center = Offset(center.x + r * 0.24f, center.y + r * 0.11f)
+        )
+        drawAtmosphericLimb(center, r, Color(0x5581D4FA))
+        drawTerminatorShadow(center, r)
+    }
 }
 
 private fun DrawScope.drawHaumea(center: Offset, minDim: Float) {
@@ -505,16 +624,16 @@ private fun DrawScope.drawHaumea(center: Offset, minDim: Float) {
     val ry = minDim * 0.22f
     rotate(-18f, center) {
         drawOval(
-            color = Color(0x55B0BEC5),
+            color = Color(0x66B0BEC5),
             topLeft = Offset(center.x - rx * 1.35f, center.y - ry * 0.55f),
             size = Size(rx * 2.7f, ry * 1.1f),
             style = Stroke(width = minDim * 0.02f)
         )
         drawOval(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFAFAFA), Color(0xFFCFD8DC), Color(0xFF546E7A)),
+                colors = listOf(Color(0xFFFAFAFA), Color(0xFFCFD8DC), Color(0xFF455A64)),
                 center = Offset(center.x - rx * 0.25f, center.y - ry * 0.25f),
-                radius = rx * 1.2f
+                radius = rx * 1.25f
             ),
             topLeft = Offset(center.x - rx, center.y - ry),
             size = Size(rx * 2f, ry * 2f)
@@ -529,6 +648,9 @@ private fun DrawScope.drawHaumea(center: Offset, minDim: Float) {
 
 private fun DrawScope.drawCeres(center: Offset, minDim: Float, seed: Int) {
     val r = minDim * 0.31f
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(
         center = center,
         radius = r,
@@ -537,21 +659,31 @@ private fun DrawScope.drawCeres(center: Offset, minDim: Float, seed: Int) {
         shadow = Color(0xFF2B2B2B),
         atmosphere = Color.Transparent
     )
-    drawCratersOnSphere(center, r, seed, Color(0xFF424242), Color(0xFF9E9E9E), 5)
-    drawCircle(
-        color = Color(0xFFFFFFFF),
-        radius = r * 0.065f,
-        center = Offset(center.x + r * 0.14f, center.y - r * 0.08f)
-    )
-    drawCircle(
-        color = Color(0xCCFFFFFF),
-        radius = r * 0.035f,
-        center = Offset(center.x + r * 0.21f, center.y - r * 0.06f)
-    )
+    clipPath(spherePath) {
+        drawCratersOnSphere(center, r, seed, Color(0xFF424242), Color(0xFF9E9E9E), 7)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White, Color(0x88E0F7FA), Color.Transparent),
+                center = Offset(center.x + r * 0.14f, center.y - r * 0.08f),
+                radius = r * 0.14f
+            ),
+            radius = r * 0.14f,
+            center = Offset(center.x + r * 0.14f, center.y - r * 0.08f)
+        )
+        drawCircle(
+            color = Color(0xCCFFFFFF),
+            radius = r * 0.035f,
+            center = Offset(center.x + r * 0.21f, center.y - r * 0.06f)
+        )
+        drawTerminatorShadow(center, r)
+    }
 }
 
 private fun DrawScope.drawLunarBody(center: Offset, minDim: Float, seed: Int) {
     val r = minDim * 0.32f
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(
         center = center,
         radius = r,
@@ -560,21 +692,41 @@ private fun DrawScope.drawLunarBody(center: Offset, minDim: Float, seed: Int) {
         shadow = Color(0xFF303030),
         atmosphere = Color(0x18FFFFFF)
     )
-    drawCircle(
-        color = Color(0x55424242),
-        radius = r * 0.34f,
-        center = Offset(center.x - r * 0.18f, center.y - r * 0.16f)
-    )
-    drawCircle(
-        color = Color(0x44424242),
-        radius = r * 0.26f,
-        center = Offset(center.x + r * 0.15f, center.y - r * 0.05f)
-    )
-    drawCratersOnSphere(center, r, seed, Color(0xFF525252), Color(0xFFD6D6D6), 6)
+    clipPath(spherePath) {
+        drawCircle(color = Color(0x55424242), radius = r * 0.34f, center = Offset(center.x - r * 0.18f, center.y - r * 0.16f))
+        drawCircle(color = Color(0x44424242), radius = r * 0.26f, center = Offset(center.x + r * 0.15f, center.y - r * 0.05f))
+        val tycho = Offset(center.x - r * 0.12f, center.y + r * 0.45f)
+        for (i in 0 until 7) {
+            val a = (-140f + i * 24f) * (PI.toFloat() / 180f)
+            drawLine(
+                color = Color(0x44FFFFFF),
+                start = tycho,
+                end = Offset(tycho.x + cos(a) * r * 0.55f, tycho.y + sin(a) * r * 0.55f),
+                strokeWidth = r * 0.015f
+            )
+        }
+        drawCratersOnSphere(center, r, seed, Color(0xFF525252), Color(0xFFD6D6D6), 8)
+        drawTerminatorShadow(center, r)
+    }
 }
 
-private fun DrawScope.drawIo(center: Offset, minDim: Float, seed: Int) {
+private fun DrawScope.drawIo(
+    center: Offset,
+    minDim: Float,
+    seed: Int,
+    pulse: Float
+) {
     val r = minDim * 0.31f
+    val plumeCenter = Offset(center.x + r * 0.48f, center.y - r * 0.85f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x6680DEEA), Color(0x22FFAB40), Color.Transparent),
+            center = plumeCenter,
+            radius = r * 0.42f * pulse
+        ),
+        radius = r * 0.42f * pulse,
+        center = plumeCenter
+    )
     drawLitSphere(
         center = center,
         radius = r,
@@ -583,13 +735,13 @@ private fun DrawScope.drawIo(center: Offset, minDim: Float, seed: Int) {
         shadow = Color(0xFF6D3600),
         atmosphere = Color(0x33FFD54F)
     )
-    drawCratersOnSphere(center, r, seed, Color(0xFFBF360C), Color(0xFFFFEE58), 6)
+    drawCratersOnSphere(center, r, seed, Color(0xFFBF360C), Color(0xFFFFEE58), 7)
 }
 
 private fun DrawScope.drawEuropa(center: Offset, minDim: Float, seed: Int) {
     val r = minDim * 0.31f
     val spherePath = Path().apply {
-        addOval(androidx.compose.ui.geometry.Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
     }
     clipPath(spherePath) {
         drawLitSphere(
@@ -600,17 +752,22 @@ private fun DrawScope.drawEuropa(center: Offset, minDim: Float, seed: Int) {
             shadow = Color(0xFF455A64),
             atmosphere = Color(0x22B2EBF2)
         )
-        for (i in 0 until 6) {
-            val angle = ((seed + i * 37) % 180) * (PI.toFloat() / 180f)
-            val start = Offset(center.x - cos(angle) * r, center.y - sin(angle) * r * 0.7f)
-            val end = Offset(center.x + cos(angle) * r, center.y + sin(angle) * r * 0.7f)
-            drawLine(
-                color = Color(0x77A15C38),
-                start = start,
-                end = end,
-                strokeWidth = r * 0.03f
+        for (i in 0 until 8) {
+            val angle = ((seed + i * 31) % 180) * (PI.toFloat() / 180f)
+            val start = Offset(center.x - cos(angle) * r, center.y - sin(angle) * r * 0.75f)
+            val ctrl = Offset(center.x + (i % 3 - 1) * r * 0.25f, center.y + (i % 2 * 2 - 1) * r * 0.15f)
+            val end = Offset(center.x + cos(angle) * r, center.y + sin(angle) * r * 0.75f)
+            val lineae = Path().apply {
+                moveTo(start.x, start.y)
+                quadraticTo(ctrl.x, ctrl.y, end.x, end.y)
+            }
+            drawPath(
+                path = lineae,
+                color = Color(0x88A15C38),
+                style = Stroke(width = r * 0.028f)
             )
         }
+        drawAtmosphericLimb(center, r, Color(0x4480DEEA))
         drawTerminatorShadow(center, r)
     }
 }
@@ -621,11 +778,14 @@ private fun DrawScope.drawTitan(center: Offset, minDim: Float) {
         brush = Brush.radialGradient(
             colors = listOf(Color(0x664FC3F7), Color.Transparent),
             center = center,
-            radius = r * 1.24f
+            radius = r * 1.28f
         ),
-        radius = r * 1.24f,
+        radius = r * 1.28f,
         center = center
     )
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(
         center = center,
         radius = r,
@@ -634,19 +794,26 @@ private fun DrawScope.drawTitan(center: Offset, minDim: Float) {
         shadow = Color(0xFF5C2D06),
         atmosphere = Color(0x4429B6F6)
     )
+    clipPath(spherePath) {
+        drawAtmosphericLimb(center, r, Color(0x664FC3F7))
+        drawTerminatorShadow(center, r)
+    }
 }
 
-private fun DrawScope.drawEnceladus(center: Offset, minDim: Float) {
+private fun DrawScope.drawEnceladus(center: Offset, minDim: Float, pulse: Float) {
     val r = minDim * 0.30f
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color(0x66B3E5FC), Color.Transparent),
-            center = Offset(center.x, center.y + r * 1.05f),
-            radius = r * 0.65f
+            colors = listOf(Color(0x88B3E5FC), Color(0x334FC3F7), Color.Transparent),
+            center = Offset(center.x, center.y + r * 1.08f),
+            radius = r * 0.75f * pulse
         ),
-        radius = r * 0.65f,
-        center = Offset(center.x, center.y + r * 1.05f)
+        radius = r * 0.75f * pulse,
+        center = Offset(center.x, center.y + r * 1.08f)
     )
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(
         center = center,
         radius = r,
@@ -655,13 +822,30 @@ private fun DrawScope.drawEnceladus(center: Offset, minDim: Float) {
         shadow = Color(0xFF546E7A),
         atmosphere = Color(0x3381D4FA)
     )
+    clipPath(spherePath) {
+        for (i in 0 until 4) {
+            val sx = center.x - r * 0.35f + i * r * 0.22f
+            val stripe = Path().apply {
+                moveTo(sx, center.y + r * 0.55f)
+                quadraticTo(sx + r * 0.08f, center.y + r * 0.72f, sx - r * 0.04f, center.y + r * 0.92f)
+            }
+            drawPath(
+                path = stripe,
+                color = Color(0x8800ACC1),
+                style = Stroke(width = r * 0.03f, cap = StrokeCap.Round)
+            )
+        }
+        drawTerminatorShadow(center, r)
+    }
 }
 
 private fun DrawScope.drawProceduralStar(
     body: CelestialBodyEntity,
     center: Offset,
     minDim: Float,
-    seed: Int
+    seed: Int,
+    phase: Float,
+    pulse: Float
 ) {
     val spec = body.spectralType.uppercase()
     val temp = body.avgTemp
@@ -675,57 +859,57 @@ private fun DrawScope.drawProceduralStar(
         else -> Triple(Color(0xFFFFEBEE), Color(0xFFFF7043), Color(0xFFB71C1C))
     }
 
-    val r = minDim * 0.30f
+    val r = minDim * 0.29f
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(coronaColor.copy(alpha = 0.65f), coronaColor.copy(alpha = 0.2f), Color.Transparent),
+            colors = listOf(coronaColor.copy(alpha = 0.72f), coronaColor.copy(alpha = 0.24f), Color.Transparent),
             center = center,
-            radius = r * 1.85f
+            radius = r * 1.95f * pulse
         ),
-        radius = r * 1.85f,
+        radius = r * 1.95f * pulse,
         center = center
     )
 
-    val spikeLen = r * 1.65f
-    drawLine(
-        brush = Brush.linearGradient(
-            colors = listOf(Color.Transparent, midColor.copy(alpha = 0.7f), Color.Transparent),
-            start = Offset(center.x - spikeLen, center.y),
-            end = Offset(center.x + spikeLen, center.y)
-        ),
-        start = Offset(center.x - spikeLen, center.y),
-        end = Offset(center.x + spikeLen, center.y),
-        strokeWidth = r * 0.08f
-    )
-    drawLine(
-        brush = Brush.linearGradient(
-            colors = listOf(Color.Transparent, midColor.copy(alpha = 0.7f), Color.Transparent),
-            start = Offset(center.x, center.y - spikeLen),
-            end = Offset(center.x, center.y + spikeLen)
-        ),
-        start = Offset(center.x, center.y - spikeLen),
-        end = Offset(center.x, center.y + spikeLen),
-        strokeWidth = r * 0.08f
-    )
-
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(coreColor, midColor, coronaColor),
-            center = Offset(center.x - r * 0.12f, center.y - r * 0.12f),
-            radius = r * 1.15f
-        ),
-        radius = r,
-        center = center
-    )
-
-    for (i in 0 until 5) {
-        val angle = ((seed + i * 72) % 360) * (PI.toFloat() / 180f)
-        val spotDist = r * (0.25f + (i % 3) * 0.18f)
-        drawCircle(
-            color = coreColor.copy(alpha = 0.35f),
-            radius = r * 0.12f,
-            center = Offset(center.x + cos(angle) * spotDist, center.y + sin(angle) * spotDist)
+    val spikeLen = r * 1.75f * pulse
+    for (angleOffset in listOf(0f, 90f, 45f, 135f)) {
+        val len = if (angleOffset % 90f == 0f) spikeLen else spikeLen * 0.65f
+        val rad = (angleOffset + phase * 8f) * (PI.toFloat() / 180f)
+        val dx = cos(rad) * len
+        val dy = sin(rad) * len
+        drawLine(
+            brush = Brush.linearGradient(
+                colors = listOf(Color.Transparent, midColor.copy(alpha = 0.72f), Color.Transparent),
+                start = Offset(center.x - dx, center.y - dy),
+                end = Offset(center.x + dx, center.y + dy)
+            ),
+            start = Offset(center.x - dx, center.y - dy),
+            end = Offset(center.x + dx, center.y + dy),
+            strokeWidth = r * (if (angleOffset % 90f == 0f) 0.075f else 0.045f)
         )
+    }
+
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
+    clipPath(spherePath) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(coreColor, midColor, coronaColor),
+                center = Offset(center.x - r * 0.12f, center.y - r * 0.12f),
+                radius = r * 1.15f
+            ),
+            radius = r,
+            center = center
+        )
+        for (i in 0 until 8) {
+            val angle = ((seed + i * 57) % 360) * (PI.toFloat() / 180f)
+            val spotDist = r * (0.20f + (i % 4) * 0.17f)
+            drawCircle(
+                color = if (i % 2 == 0) coreColor.copy(alpha = 0.35f) else coronaColor.copy(alpha = 0.35f),
+                radius = r * (0.09f + (i % 3) * 0.04f),
+                center = Offset(center.x + cos(angle) * spotDist, center.y + sin(angle) * spotDist)
+            )
+        }
     }
 }
 
@@ -733,13 +917,15 @@ private fun DrawScope.drawProceduralExoplanet(
     body: CelestialBodyEntity,
     center: Offset,
     minDim: Float,
-    seed: Int
+    seed: Int,
+    phase: Float,
+    pulse: Float
 ) {
     val temp = body.avgTemp
     val radiusKm = body.meanRadius
     val descLower = body.description.lowercase()
     val hasRings = (radiusKm > 14000.0 && seed % 3 == 0) || descLower.contains("ring")
-    val r = if (hasRings) minDim * 0.25f else minDim * 0.33f
+    val r = if (hasRings) minDim * 0.24f else minDim * 0.33f
     val tilt = ((seed % 50) - 25).toFloat()
 
     val palettes = listOf(
@@ -763,46 +949,48 @@ private fun DrawScope.drawProceduralExoplanet(
         else -> palettes[seed % palettes.size]
     }
 
-    val ringColor = chosenPalette[1].copy(alpha = 0.65f)
     if (hasRings) {
-        rotate(tilt, center) {
-            drawArc(
-                color = ringColor,
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = false,
-                topLeft = Offset(center.x - r * 1.65f, center.y - r * 0.45f),
-                size = Size(r * 3.3f, r * 0.9f),
-                style = Stroke(width = r * 0.18f)
-            )
-        }
+        drawPlanetaryRingsBack(center, r, tilt, chosenPalette[1], chosenPalette[0])
     }
 
-    if (temp >= 1000.0 || descLower.contains("lava")) {
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
+
+    if (temp >= 1000.0 || descLower.contains("lava") || descLower.contains("molten")) {
         drawLitSphere(
             center = center,
             radius = r,
             highlight = Color(0xFFFF8A65),
             midtone = Color(0xFF3E190E),
             shadow = Color(0xFF140704),
-            atmosphere = Color(0x55FF3D00)
+            atmosphere = Color(0x66FF3D00)
         )
-        val spherePath = Path().apply {
-            addOval(androidx.compose.ui.geometry.Rect(center.x - r, center.y - r, center.x + r, center.y + r))
-        }
         clipPath(spherePath) {
-            for (i in 0 until 5) {
-                val yOff = center.y + (i - 2) * r * 0.32f
-                drawArc(
-                    color = Color(0xCCFFAB00),
-                    startAngle = 15f + (seed + i * 29) % 90,
-                    sweepAngle = 110f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - r * 0.75f, yOff - r * 0.3f),
-                    size = Size(r * 1.5f, r * 0.6f),
-                    style = Stroke(width = r * 0.045f)
+            for (i in 0 until 6) {
+                val yOff = center.y + (i - 2.5f) * r * 0.28f
+                val crack = Path().apply {
+                    moveTo(center.x - r * 0.9f, yOff + ((seed + i * 19) % 5 - 2) * r * 0.08f)
+                    quadraticTo(
+                        center.x + ((seed + i * 41) % 7 - 3) * r * 0.1f,
+                        yOff + ((seed + i * 11) % 5 - 2) * r * 0.12f,
+                        center.x + r * 0.9f,
+                        yOff - ((seed + i * 29) % 5 - 2) * r * 0.08f
+                    )
+                }
+                drawPath(
+                    path = crack,
+                    color = Color(0xCCFF6D00).copy(alpha = (0.72f * pulse).coerceIn(0.4f, 0.95f)),
+                    style = Stroke(width = r * 0.06f, cap = StrokeCap.Round)
+                )
+                drawPath(
+                    path = crack,
+                    color = Color(0xEEFFF59D),
+                    style = Stroke(width = r * 0.022f, cap = StrokeCap.Round)
                 )
             }
+            drawAtmosphericLimb(center, r, Color(0x88FF3D00))
+            drawTerminatorShadow(center, r)
         }
     } else if (radiusKm >= 9000.0 || descLower.contains("gas") || descLower.contains("giant") || descLower.contains("neptune")) {
         drawBandedSphere(
@@ -816,8 +1004,19 @@ private fun DrawScope.drawProceduralExoplanet(
                 chosenPalette[3].copy(alpha = 0.45f)
             ),
             seed = seed,
-            tiltDegrees = tilt
+            tiltDegrees = tilt,
+            phase = phase,
+            atmosphereRim = chosenPalette[1].copy(alpha = 0.45f)
         )
+        clipPath(spherePath) {
+            val vortexPos = Offset(center.x + ((seed % 5) - 2) * r * 0.14f, center.y + ((seed % 3) - 1) * r * 0.18f)
+            drawOval(
+                color = chosenPalette[0].copy(alpha = 0.55f),
+                topLeft = Offset(vortexPos.x - r * 0.16f, vortexPos.y - r * 0.09f),
+                size = Size(r * 0.32f, r * 0.18f)
+            )
+            drawTerminatorShadow(center, r)
+        }
     } else {
         drawLitSphere(
             center = center,
@@ -825,45 +1024,50 @@ private fun DrawScope.drawProceduralExoplanet(
             highlight = chosenPalette[0],
             midtone = chosenPalette[1],
             shadow = chosenPalette[3],
-            atmosphere = chosenPalette[1].copy(alpha = 0.3f)
+            atmosphere = chosenPalette[1].copy(alpha = 0.35f)
         )
-        val spherePath = Path().apply {
-            addOval(androidx.compose.ui.geometry.Rect(center.x - r, center.y - r, center.x + r, center.y + r))
-        }
         clipPath(spherePath) {
-            for (i in 0 until 3) {
-                val angle = ((seed + i * 113) % 360) * (PI.toFloat() / 180f)
+            val landmassColor = if (temp in 190.0..330.0) Color(0xAA43A047) else chosenPalette[2].copy(alpha = 0.6f)
+            for (i in 0 until 4) {
+                val angle = ((seed + i * 97) % 360) * (PI.toFloat() / 180f)
                 val patchCenter = Offset(
-                    center.x + cos(angle) * r * 0.32f,
-                    center.y + sin(angle) * r * 0.32f
+                    center.x + cos(angle) * r * 0.34f,
+                    center.y + sin(angle) * r * 0.34f
                 )
                 drawCircle(
-                    color = chosenPalette[2].copy(alpha = 0.55f),
-                    radius = r * (0.24f + (i % 2) * 0.1f),
+                    color = landmassColor,
+                    radius = r * (0.20f + (i % 3) * 0.09f),
                     center = patchCenter
                 )
             }
+            if (temp in 180.0..350.0) {
+                val cloudDrift = sin(phase * 2f * PI.toFloat()) * r * 0.12f
+                for (i in 0 until 3) {
+                    val cy = center.y + (i - 1) * r * 0.38f
+                    val ribbon = Path().apply {
+                        moveTo(center.x - r * 0.9f + cloudDrift, cy)
+                        quadraticTo(center.x, cy - r * 0.10f, center.x + r * 0.9f + cloudDrift, cy + r * 0.05f)
+                    }
+                    drawPath(
+                        path = ribbon,
+                        color = Color(0x55FFFFFF),
+                        style = Stroke(width = r * 0.08f, cap = StrokeCap.Round)
+                    )
+                }
+            } else {
+                drawCratersOnSphere(center, r, seed, chosenPalette[3].copy(alpha = 0.55f), chosenPalette[0].copy(alpha = 0.38f), 4)
+            }
+            drawAtmosphericLimb(center, r, chosenPalette[0].copy(alpha = 0.55f))
             drawTerminatorShadow(center, r)
         }
     }
 
     if (hasRings) {
-        rotate(tilt, center) {
-            drawArc(
-                color = chosenPalette[0].copy(alpha = 0.8f),
-                startAngle = 0f,
-                sweepAngle = 180f,
-                useCenter = false,
-                topLeft = Offset(center.x - r * 1.65f, center.y - r * 0.45f),
-                size = Size(r * 3.3f, r * 0.9f),
-                style = Stroke(width = r * 0.18f)
-            )
-        }
+        drawPlanetaryRingsFront(center, r, tilt, chosenPalette[1], chosenPalette[0])
     }
 }
 
 private fun DrawScope.drawProceduralDwarfPlanet(
-    body: CelestialBodyEntity,
     center: Offset,
     minDim: Float,
     seed: Int
@@ -876,12 +1080,18 @@ private fun DrawScope.drawProceduralDwarfPlanet(
         Triple(Color(0xFFE0F7FA), Color(0xFF78909C), Color(0xFF263238))
     )
     val (hi, mid, sh) = palettes[seed % palettes.size]
-    drawLitSphere(center, r, hi, mid, sh, hi.copy(alpha = 0.2f))
-    drawCratersOnSphere(center, r, seed, sh.copy(alpha = 0.6f), hi.copy(alpha = 0.5f), 5)
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
+    drawLitSphere(center, r, hi, mid, sh, hi.copy(alpha = 0.25f))
+    clipPath(spherePath) {
+        drawCratersOnSphere(center, r, seed, sh.copy(alpha = 0.65f), hi.copy(alpha = 0.55f), 6)
+        drawAtmosphericLimb(center, r, hi.copy(alpha = 0.35f))
+        drawTerminatorShadow(center, r)
+    }
 }
 
 private fun DrawScope.drawSphericalMoon(
-    body: CelestialBodyEntity,
     center: Offset,
     minDim: Float,
     seed: Int
@@ -894,8 +1104,14 @@ private fun DrawScope.drawSphericalMoon(
         Triple(Color(0xFFF5F5F5), Color(0xFF9E9E9E), Color(0xFF2B2B2B))
     )
     val (hi, mid, sh) = palettes[seed % palettes.size]
+    val spherePath = Path().apply {
+        addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r))
+    }
     drawLitSphere(center, r, hi, mid, sh, Color.Transparent)
-    drawCratersOnSphere(center, r, seed, sh.copy(alpha = 0.65f), hi.copy(alpha = 0.5f), 6)
+    clipPath(spherePath) {
+        drawCratersOnSphere(center, r, seed, sh.copy(alpha = 0.7f), hi.copy(alpha = 0.55f), 7)
+        drawTerminatorShadow(center, r)
+    }
 }
 
 private fun DrawScope.drawProceduralAsteroid(
@@ -913,14 +1129,14 @@ private fun DrawScope.drawProceduralAsteroid(
     }
 
     val baseR = minDim * 0.31f
-    val vertices = 14
+    val vertices = 16
     val path = Path()
-    val aspectX = if (isInterstellar) 1.35f else (0.85f + (seed % 30) / 100f)
+    val aspectX = if (isInterstellar) 1.38f else (0.85f + (seed % 30) / 100f)
     val aspectY = if (isInterstellar) 0.42f else (0.72f + ((seed / 7) % 30) / 100f)
 
     for (i in 0 until vertices) {
         val angle = (i.toFloat() / vertices) * 2f * PI.toFloat()
-        val wobble = 0.84f + (abs((seed * 17 + i * 131).hashCode()) % 32) / 100f
+        val wobble = 0.82f + (abs((seed * 17 + i * 131).hashCode()) % 34) / 100f
         val rx = baseR * aspectX * wobble
         val ry = baseR * aspectY * wobble
         val px = center.x + cos(angle) * rx
@@ -940,25 +1156,13 @@ private fun DrawScope.drawProceduralAsteroid(
             )
         )
         clipPath(path) {
-            val craterCount = 5
-            for (c in 0 until craterCount) {
-                val ch = abs((seed * 53 + c * 293).hashCode())
-                val cx = center.x + ((ch % 100) / 50f - 1f) * baseR * 0.55f
-                val cy = center.y + (((ch / 100) % 100) / 50f - 1f) * baseR * 0.45f
-                val cr = baseR * (0.09f + (ch % 10) * 0.012f)
-                drawCircle(color = lowColor.copy(alpha = 0.7f), radius = cr, center = Offset(cx, cy))
-                drawCircle(
-                    color = hiColor.copy(alpha = 0.45f),
-                    radius = cr,
-                    center = Offset(cx - cr * 0.15f, cy - cr * 0.15f),
-                    style = Stroke(width = baseR * 0.025f)
-                )
-            }
+            drawCratersOnSphere(center, baseR * 0.9f, seed, lowColor.copy(alpha = 0.72f), hiColor.copy(alpha = 0.45f), 6)
+            drawTerminatorShadow(center, baseR * 1.25f)
         }
         drawPath(
             path = path,
-            color = hiColor.copy(alpha = 0.35f),
-            style = Stroke(width = minDim * 0.012f)
+            color = hiColor.copy(alpha = 0.32f),
+            style = Stroke(width = minDim * 0.01f)
         )
     }
 }
@@ -966,19 +1170,20 @@ private fun DrawScope.drawProceduralAsteroid(
 private fun DrawScope.drawProceduralComet(
     center: Offset,
     minDim: Float,
-    seed: Int
+    seed: Int,
+    pulse: Float
 ) {
-    val headCenter = Offset(center.x - minDim * 0.16f, center.y + minDim * 0.12f)
+    val headCenter = Offset(center.x - minDim * 0.16f, center.y + minDim * 0.14f)
     val ionTailPath = Path().apply {
         moveTo(headCenter.x, headCenter.y)
-        lineTo(center.x + minDim * 0.44f, center.y - minDim * 0.40f)
-        lineTo(center.x + minDim * 0.32f, center.y - minDim * 0.44f)
+        lineTo(center.x + minDim * 0.45f, center.y - minDim * 0.41f)
+        lineTo(center.x + minDim * 0.30f, center.y - minDim * 0.46f)
         close()
     }
     drawPath(
         path = ionTailPath,
         brush = Brush.linearGradient(
-            colors = listOf(Color(0xAA40C4FF), Color(0x4400B0FF), Color.Transparent),
+            colors = listOf(Color(0xBF40C4FF), Color(0x5500B0FF), Color.Transparent),
             start = headCenter,
             end = Offset(center.x + minDim * 0.42f, center.y - minDim * 0.42f)
         )
@@ -988,24 +1193,24 @@ private fun DrawScope.drawProceduralComet(
         quadraticTo(
             center.x + minDim * 0.10f,
             center.y - minDim * 0.05f,
-            center.x + minDim * 0.45f,
-            center.y - minDim * 0.22f
+            center.x + minDim * 0.46f,
+            center.y - minDim * 0.20f
         )
-        lineTo(center.x + minDim * 0.38f, center.y - minDim * 0.36f)
+        lineTo(center.x + minDim * 0.37f, center.y - minDim * 0.36f)
         close()
     }
     drawPath(
         path = dustTailPath,
         brush = Brush.linearGradient(
-            colors = listOf(Color(0xCCFFE082), Color(0x55FFCA28), Color.Transparent),
+            colors = listOf(Color(0xDDFFE082), Color(0x66FFCA28), Color.Transparent),
             start = headCenter,
             end = Offset(center.x + minDim * 0.42f, center.y - minDim * 0.28f)
         )
     )
-    val comaR = minDim * 0.22f
+    val comaR = minDim * 0.23f * pulse
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color(0xFFFFFFFF), Color(0xAA64FFDA), Color(0x3300E5FF), Color.Transparent),
+            colors = listOf(Color(0xFFFFFFFF), Color(0xBB64FFDA), Color(0x4400E5FF), Color.Transparent),
             center = headCenter,
             radius = comaR
         ),
@@ -1013,8 +1218,8 @@ private fun DrawScope.drawProceduralComet(
         center = headCenter
     )
     drawCircle(
-        color = Color(0xFFECEFF1),
-        radius = minDim * 0.055f + (seed % 3) * 0.5f,
+        color = Color(0xFFF5F7FA),
+        radius = minDim * 0.052f + (seed % 3) * 0.5f,
         center = headCenter
     )
 }
@@ -1023,87 +1228,112 @@ private fun DrawScope.drawProceduralDeepSky(
     body: CelestialBodyEntity,
     center: Offset,
     minDim: Float,
-    seed: Int
+    seed: Int,
+    phase: Float,
+    pulse: Float
 ) {
     val descLower = (body.englishName + " " + body.description).lowercase()
     when {
         descLower.contains("black hole") || body.id.contains("sagittarius") || body.id.contains("m87") -> {
-            val r = minDim * 0.22f
-            rotate(-20f, center) {
-                drawOval(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFF59D), Color(0xFFFF6D00), Color(0x99BF360C), Color.Transparent),
-                        center = center,
-                        radius = r * 1.9f
-                    ),
-                    topLeft = Offset(center.x - r * 1.85f, center.y - r * 0.65f),
-                    size = Size(r * 3.7f, r * 1.3f)
-                )
-            }
+            val r = minDim * 0.21f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFD54F), Color(0xFFFF6D00), Color.Transparent),
+                    colors = listOf(Color(0xFFFFD54F), Color(0xAAFF6D00), Color(0x33BF360C), Color.Transparent),
                     center = center,
-                    radius = r * 1.35f
+                    radius = r * 1.55f * pulse
                 ),
-                radius = r * 1.35f,
+                radius = r * 1.55f * pulse,
                 center = center
             )
-            drawCircle(color = Color.Black, radius = r * 0.75f, center = center)
+            rotate(-18f, center) {
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFF8E1), Color(0xFFFF8F00), Color(0x99BF360C), Color.Transparent),
+                        center = Offset(center.x - r * 0.3f, center.y),
+                        radius = r * 2.1f
+                    ),
+                    topLeft = Offset(center.x - r * 2.0f, center.y - r * 0.56f),
+                    size = Size(r * 4.0f, r * 1.12f)
+                )
+            }
+            drawCircle(color = Color.Black, radius = r * 0.78f, center = center)
             drawCircle(
                 color = Color(0xFFFFE082),
-                radius = r * 0.78f,
+                radius = r * 0.80f,
                 center = center,
-                style = Stroke(width = r * 0.08f)
+                style = Stroke(width = r * 0.085f)
             )
+            rotate(-18f, center) {
+                drawArc(
+                    color = Color(0xE6FFF3E0),
+                    startAngle = 8f,
+                    sweepAngle = 164f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - r * 1.92f, center.y - r * 0.48f),
+                    size = Size(r * 3.84f, r * 0.96f),
+                    style = Stroke(width = r * 0.14f, cap = StrokeCap.Round)
+                )
+            }
         }
         descLower.contains("globular") -> {
             val r = minDim * 0.36f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFF9C4), Color(0x99FFB74D), Color(0x335C6BC0), Color.Transparent),
+                    colors = listOf(Color(0xFFFFFDE7), Color(0xAAFFB74D), Color(0x385C6BC0), Color.Transparent),
                     center = center,
-                    radius = r
+                    radius = r * 1.05f
                 ),
-                radius = r,
+                radius = r * 1.05f,
                 center = center
             )
-            for (i in 0 until 45) {
+            for (i in 0 until 54) {
                 val h = abs((seed * 41 + i * 173).hashCode())
                 val angle = (h % 360) * (PI.toFloat() / 180f)
-                val dist = ((h / 360) % 100) / 100f * r * 0.92f
+                val dist = (((h / 360) % 100) / 100f).pow(1.4f) * r * 0.94f
                 val starColor = if (i % 4 == 0) Color(0xFFBBDEFB) else Color(0xFFFFF59D)
                 drawCircle(
-                    color = starColor.copy(alpha = 0.85f),
-                    radius = (minDim * 0.012f).coerceAtLeast(1.2f),
+                    color = starColor.copy(alpha = 0.88f),
+                    radius = (minDim * 0.011f).coerceAtLeast(1.2f),
                     center = Offset(center.x + cos(angle) * dist, center.y + sin(angle) * dist)
                 )
             }
         }
         descLower.contains("cluster") || descLower.contains("pleiades") -> {
-            val r = minDim * 0.34f
+            val r = minDim * 0.35f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x664FC3F7), Color(0x221E88E5), Color.Transparent),
+                    colors = listOf(Color(0x774FC3F7), Color(0x331E88E5), Color.Transparent),
                     center = center,
-                    radius = r * 1.1f
+                    radius = r * 1.15f
                 ),
-                radius = r * 1.1f,
+                radius = r * 1.15f,
                 center = center
             )
-            for (i in 0 until 9) {
+            for (i in 0 until 10) {
                 val h = abs((seed * 23 + i * 251).hashCode())
                 val sx = center.x + ((h % 100) / 50f - 1f) * r * 0.65f
                 val sy = center.y + (((h / 100) % 100) / 50f - 1f) * r * 0.65f
-                val sr = minDim * (0.025f + (i % 3) * 0.012f)
+                val sr = minDim * (0.025f + (i % 3) * 0.011f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(Color.White, Color(0xFF81D4FA), Color.Transparent),
                         center = Offset(sx, sy),
-                        radius = sr * 3.2f
+                        radius = sr * 3.4f * pulse
                     ),
-                    radius = sr * 3.2f,
+                    radius = sr * 3.4f * pulse,
                     center = Offset(sx, sy)
+                )
+                drawLine(
+                    color = Color(0xAAFFFFFF),
+                    start = Offset(sx - sr * 2.6f, sy),
+                    end = Offset(sx + sr * 2.6f, sy),
+                    strokeWidth = sr * 0.35f
+                )
+                drawLine(
+                    color = Color(0xAAFFFFFF),
+                    start = Offset(sx, sy - sr * 2.6f),
+                    end = Offset(sx, sy + sr * 2.6f),
+                    strokeWidth = sr * 0.35f
                 )
                 drawCircle(color = Color.White, radius = sr * 0.7f, center = Offset(sx, sy))
             }
@@ -1111,14 +1341,14 @@ private fun DrawScope.drawProceduralDeepSky(
         descLower.contains("nebula") || descLower.contains("remnant") -> {
             val r = minDim * 0.36f
             val nebPalettes = listOf(
-                Triple(Color(0xCCEC407A), Color(0x9926C6DA), Color(0xAA7E57C2)),
-                Triple(Color(0xCC26A69A), Color(0x99FF7043), Color(0xAA42A5F5)),
-                Triple(Color(0xCCAB47BC), Color(0x99EC407A), Color(0xAAFFA726))
+                Triple(Color(0xCCEC407A), Color(0xAA26C6DA), Color(0xAA7E57C2)),
+                Triple(Color(0xCC26A69A), Color(0xAAFF7043), Color(0xAA42A5F5)),
+                Triple(Color(0xCCAB47BC), Color(0xAAEC407A), Color(0xAAFFA726))
             )
             val (c1, c2, c3) = nebPalettes[seed % nebPalettes.size]
-            for (i in 0 until 4) {
-                val angle = (i * 90f + (seed % 45)) * (PI.toFloat() / 180f)
-                val offset = Offset(center.x + cos(angle) * r * 0.22f, center.y + sin(angle) * r * 0.22f)
+            for (i in 0 until 6) {
+                val angle = (i * 60f + (seed % 45) + phase * 10f) * (PI.toFloat() / 180f)
+                val offset = Offset(center.x + cos(angle) * r * 0.26f, center.y + sin(angle) * r * 0.26f)
                 val cloudColor = when (i % 3) {
                     0 -> c1
                     1 -> c2
@@ -1126,20 +1356,26 @@ private fun DrawScope.drawProceduralDeepSky(
                 }
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(cloudColor, cloudColor.copy(alpha = 0.25f), Color.Transparent),
+                        colors = listOf(cloudColor, cloudColor.copy(alpha = 0.28f), Color.Transparent),
                         center = offset,
-                        radius = r * 0.85f
+                        radius = r * (0.72f + (i % 2) * 0.20f)
                     ),
-                    radius = r * 0.85f,
+                    radius = r * (0.72f + (i % 2) * 0.20f),
                     center = offset
                 )
             }
             if (descLower.contains("ring") || descLower.contains("planetary")) {
                 drawOval(
-                    color = Color(0xCC80DEEA),
-                    topLeft = Offset(center.x - r * 0.55f, center.y - r * 0.42f),
-                    size = Size(r * 1.1f, r * 0.84f),
+                    color = Color(0xD980DEEA),
+                    topLeft = Offset(center.x - r * 0.56f, center.y - r * 0.43f),
+                    size = Size(r * 1.12f, r * 0.86f),
                     style = Stroke(width = r * 0.14f)
+                )
+                drawOval(
+                    color = Color(0xAAFF7043),
+                    topLeft = Offset(center.x - r * 0.65f, center.y - r * 0.50f),
+                    size = Size(r * 1.30f, r * 1.00f),
+                    style = Stroke(width = r * 0.06f)
                 )
             }
             drawCircle(color = Color.White, radius = minDim * 0.025f, center = center)
@@ -1147,40 +1383,113 @@ private fun DrawScope.drawProceduralDeepSky(
         else -> {
             val r = minDim * 0.36f
             val tilt = ((seed % 60) - 30).toFloat()
-            val armColor = if (seed % 2 == 0) Color(0xAA82B1FF) else Color(0xAACE93D8)
-            rotate(tilt, center) {
+            val armColor = if (seed % 2 == 0) Color(0xBB82B1FF) else Color(0xBBCE93D8)
+            rotate(tilt + phase * 6f, center) {
                 drawOval(
                     brush = Brush.radialGradient(
                         colors = listOf(Color(0x9990CAF9), armColor.copy(alpha = 0.45f), Color.Transparent),
                         center = center,
-                        radius = r * 1.15f
+                        radius = r * 1.18f
                     ),
-                    topLeft = Offset(center.x - r * 1.1f, center.y - r * 0.52f),
-                    size = Size(r * 2.2f, r * 1.04f)
+                    topLeft = Offset(center.x - r * 1.12f, center.y - r * 0.54f),
+                    size = Size(r * 2.24f, r * 1.08f)
                 )
                 for (arm in 0 until 2) {
-                    val startAngle = arm * 180f
-                    drawArc(
-                        color = armColor,
-                        startAngle = startAngle,
-                        sweepAngle = 145f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - r * 0.85f, center.y - r * 0.38f),
-                        size = Size(r * 1.7f, r * 0.76f),
-                        style = Stroke(width = r * 0.12f)
+                    val baseTheta = arm * PI.toFloat()
+                    val armPath = Path()
+                    val steps = 28
+                    for (s in 0..steps) {
+                        val t = s.toFloat() / steps
+                        val theta = baseTheta + t * 1.65f * PI.toFloat()
+                        val rad = r * (0.14f + t * 0.88f)
+                        val px = center.x + cos(theta) * rad
+                        val py = center.y + sin(theta) * rad * 0.52f
+                        if (s == 0) armPath.moveTo(px, py) else armPath.lineTo(px, py)
+                    }
+                    drawPath(
+                        path = armPath,
+                        color = armColor.copy(alpha = 0.72f),
+                        style = Stroke(width = r * 0.11f, cap = StrokeCap.Round)
                     )
                 }
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFF9C4), Color(0xFFFFCC80), Color.Transparent),
+                        colors = listOf(Color(0xFFFFFDE7), Color(0xFFFFCC80), Color.Transparent),
                         center = center,
-                        radius = r * 0.45f
+                        radius = r * 0.46f
                     ),
-                    radius = r * 0.45f,
+                    radius = r * 0.46f,
                     center = center
                 )
             }
         }
+    }
+}
+
+private fun DrawScope.drawPlanetaryRingsBack(
+    center: Offset,
+    planetRadius: Float,
+    ringTilt: Float,
+    outerRingColor: Color,
+    innerRingColor: Color
+) {
+    rotate(ringTilt, center) {
+        drawArc(
+            color = outerRingColor.copy(alpha = 0.62f),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(center.x - planetRadius * 1.80f, center.y - planetRadius * 0.52f),
+            size = Size(planetRadius * 3.60f, planetRadius * 1.04f),
+            style = Stroke(width = planetRadius * 0.19f)
+        )
+        drawArc(
+            color = innerRingColor.copy(alpha = 0.78f),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(center.x - planetRadius * 1.42f, center.y - planetRadius * 0.40f),
+            size = Size(planetRadius * 2.84f, planetRadius * 0.80f),
+            style = Stroke(width = planetRadius * 0.16f)
+        )
+        drawArc(
+            color = Color(0x66000000),
+            startAngle = 195f,
+            sweepAngle = 55f,
+            useCenter = false,
+            topLeft = Offset(center.x - planetRadius * 1.72f, center.y - planetRadius * 0.48f),
+            size = Size(planetRadius * 3.44f, planetRadius * 0.96f),
+            style = Stroke(width = planetRadius * 0.34f)
+        )
+    }
+}
+
+private fun DrawScope.drawPlanetaryRingsFront(
+    center: Offset,
+    planetRadius: Float,
+    ringTilt: Float,
+    outerRingColor: Color,
+    innerRingColor: Color
+) {
+    rotate(ringTilt, center) {
+        drawArc(
+            color = innerRingColor.copy(alpha = 0.88f),
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(center.x - planetRadius * 1.42f, center.y - planetRadius * 0.40f),
+            size = Size(planetRadius * 2.84f, planetRadius * 0.80f),
+            style = Stroke(width = planetRadius * 0.16f)
+        )
+        drawArc(
+            color = outerRingColor.copy(alpha = 0.72f),
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(center.x - planetRadius * 1.80f, center.y - planetRadius * 0.52f),
+            size = Size(planetRadius * 3.60f, planetRadius * 1.04f),
+            style = Stroke(width = planetRadius * 0.19f)
+        )
     }
 }
 
@@ -1197,9 +1506,9 @@ private fun DrawScope.drawLitSphere(
             brush = Brush.radialGradient(
                 colors = listOf(atmosphere, Color.Transparent),
                 center = center,
-                radius = radius * 1.22f
+                radius = radius * 1.24f
             ),
-            radius = radius * 1.22f,
+            radius = radius * 1.24f,
             center = center
         )
     }
@@ -1220,10 +1529,12 @@ private fun DrawScope.drawBandedSphere(
     baseColors: List<Color>,
     bandColors: List<Color>,
     seed: Int,
-    tiltDegrees: Float
+    tiltDegrees: Float,
+    phase: Float = 0f,
+    atmosphereRim: Color = Color.Transparent
 ) {
     val spherePath = Path().apply {
-        addOval(androidx.compose.ui.geometry.Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
+        addOval(Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
     }
     clipPath(spherePath) {
         drawCircle(
@@ -1236,20 +1547,61 @@ private fun DrawScope.drawBandedSphere(
             center = center
         )
         rotate(tiltDegrees, center) {
-            val bandCount = 6
+            val bandCount = 7
             val bandHeight = (radius * 2f) / bandCount
+            val driftX = sin(phase * 2f * PI.toFloat()) * radius * 0.18f
             for (i in 0 until bandCount) {
-                val top = center.y - radius + i * bandHeight
+                val bandCenterY = center.y - radius + (i + 0.5f) * bandHeight
+                val waveAmp = radius * 0.055f
+                val bandPath = Path().apply {
+                    val left = center.x - radius * 1.3f
+                    val right = center.x + radius * 1.3f
+                    moveTo(left, bandCenterY - bandHeight * 0.32f)
+                    quadraticTo(
+                        center.x + driftX,
+                        bandCenterY - bandHeight * 0.32f + waveAmp * (if (i % 2 == 0) 1f else -1f),
+                        right,
+                        bandCenterY - bandHeight * 0.32f
+                    )
+                    lineTo(right, bandCenterY + bandHeight * 0.32f)
+                    quadraticTo(
+                        center.x + driftX,
+                        bandCenterY + bandHeight * 0.32f + waveAmp * (if (i % 2 == 0) -1f else 1f),
+                        left,
+                        bandCenterY + bandHeight * 0.32f
+                    )
+                    close()
+                }
                 val color = bandColors[(i + seed) % bandColors.size]
-                drawRect(
-                    color = color,
-                    topLeft = Offset(center.x - radius * 1.2f, top),
-                    size = Size(radius * 2.4f, bandHeight * 0.65f)
-                )
+                drawPath(path = bandPath, color = color)
             }
+        }
+        if (atmosphereRim.alpha > 0f) {
+            drawAtmosphericLimb(center, radius, atmosphereRim)
         }
         drawTerminatorShadow(center, radius)
     }
+}
+
+private fun DrawScope.drawAtmosphericLimb(
+    center: Offset,
+    radius: Float,
+    rimColor: Color
+) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.76f to Color.Transparent,
+                0.93f to rimColor.copy(alpha = rimColor.alpha * 0.45f),
+                1.0f to rimColor
+            ),
+            center = center,
+            radius = radius
+        ),
+        radius = radius,
+        center = center
+    )
 }
 
 private fun DrawScope.drawTerminatorShadow(center: Offset, radius: Float) {
@@ -1273,21 +1625,21 @@ private fun DrawScope.drawCratersOnSphere(
     count: Int
 ) {
     val spherePath = Path().apply {
-        addOval(androidx.compose.ui.geometry.Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
+        addOval(Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius))
     }
     clipPath(spherePath) {
         for (i in 0 until count) {
             val h = abs((seed * 37 + i * 199).hashCode())
             val angle = (h % 360) * (PI.toFloat() / 180f)
-            val dist = ((h / 360) % 65) / 100f * radius
-            val cr = radius * (0.08f + (h % 9) * 0.014f)
+            val dist = sqrt(((h / 360) % 72) / 100f) * radius * 0.78f
+            val cr = radius * (0.075f + (h % 9) * 0.014f)
             val cPos = Offset(center.x + cos(angle) * dist, center.y + sin(angle) * dist)
             drawCircle(color = darkColor, radius = cr, center = cPos)
             drawCircle(
                 color = rimColor,
                 radius = cr,
-                center = Offset(cPos.x - cr * 0.12f, cPos.y - cr * 0.12f),
-                style = Stroke(width = radius * 0.02f)
+                center = Offset(cPos.x - cr * 0.14f, cPos.y - cr * 0.14f),
+                style = Stroke(width = radius * 0.022f)
             )
         }
     }

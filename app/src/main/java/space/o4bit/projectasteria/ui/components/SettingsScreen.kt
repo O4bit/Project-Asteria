@@ -1,40 +1,42 @@
 package space.o4bit.projectasteria.ui.components
 
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
-import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -57,6 +59,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -69,6 +73,7 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -77,22 +82,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.BuildConfig
 import space.o4bit.projectasteria.R
@@ -102,20 +105,20 @@ import space.o4bit.projectasteria.analytics.AnalyticsScreens
 import space.o4bit.projectasteria.analytics.AnalyticsUserProperties
 import space.o4bit.projectasteria.analytics.LocalAnalyticsTracker
 import space.o4bit.projectasteria.data.preferences.BackgroundPreferencesRepository
+import space.o4bit.projectasteria.data.preferences.NewsPreferencesRepository
 import space.o4bit.projectasteria.data.preferences.NotificationPreferencesRepository
+import space.o4bit.projectasteria.data.preferences.ThemePreferences
 import space.o4bit.projectasteria.data.preferences.ThemePreferencesRepository
-import space.o4bit.projectasteria.data.preferences.UiHintsPreferencesRepository
+import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
 import space.o4bit.projectasteria.data.worker.DailySpaceWorker
-import space.o4bit.projectasteria.ui.components.settings.AccentColorSelector
-import space.o4bit.projectasteria.ui.components.settings.ActionGlassButton
+import space.o4bit.projectasteria.data.worker.NewsSourceNotificationWorker
+import space.o4bit.projectasteria.notifications.PlatformPushManager
 import space.o4bit.projectasteria.ui.components.settings.AsteriaSettingsDivider
 import space.o4bit.projectasteria.ui.components.settings.BackgroundPickerDialog
 import space.o4bit.projectasteria.ui.components.settings.BaseSettingsItem
-import space.o4bit.projectasteria.ui.components.settings.GlassButton
-import space.o4bit.projectasteria.ui.components.settings.LandscapeNavPanel
+import space.o4bit.projectasteria.ui.components.settings.ForwardChevronIcon
 import space.o4bit.projectasteria.ui.components.settings.RichSettingsItem
 import space.o4bit.projectasteria.ui.components.settings.SectionTitle
-import space.o4bit.projectasteria.ui.components.settings.SettingsBottomPillDock
 import space.o4bit.projectasteria.ui.components.settings.SettingsDivider
 import space.o4bit.projectasteria.ui.components.settings.SettingsGroup
 import space.o4bit.projectasteria.ui.components.settings.SettingsItem
@@ -125,174 +128,71 @@ import space.o4bit.projectasteria.ui.components.settings.ThemedIcon
 import space.o4bit.projectasteria.ui.components.settings.getBackgroundIcon
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent
 import space.o4bit.projectasteria.util.DiagnosticLogger
-import space.o4bit.projectasteria.util.toHexString
 import java.util.Locale
 
-private enum class MorpheSettingsTab(
-    val title: String,
+internal enum class SettingsSection(
+    val titleRes: Int,
+    val descriptionRes: Int,
     val icon: ImageVector,
     val analyticsScreen: String
 ) {
-    APPEARANCE("Appearance", Icons.Outlined.Palette, AnalyticsScreens.SETTINGS_APPEARANCE),
-    GENERAL("General", Icons.Outlined.Tune, AnalyticsScreens.SETTINGS_GENERAL),
-    ABOUT("About", Icons.Outlined.Info, AnalyticsScreens.SETTINGS_ABOUT)
+    APPEARANCE(R.string.ui_appearance, R.string.ui_appearance_subtitle, Icons.Outlined.Palette, AnalyticsScreens.SETTINGS_APPEARANCE),
+    GENERAL(R.string.ui_general, R.string.ui_general_subtitle, Icons.Outlined.Tune, AnalyticsScreens.SETTINGS_GENERAL),
+    ABOUT(R.string.ui_about, R.string.ui_about_subtitle, Icons.Outlined.Info, AnalyticsScreens.SETTINGS_ABOUT)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     onNavigateBack: () -> Unit,
-    onShowLicenses: () -> Unit,
-    modifier: Modifier = Modifier,
-    onRequestNotificationPermission: () -> Unit = {}
+    onOpenSection: (SettingsSection) -> Unit
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val tabs = MorpheSettingsTab.entries
-    val pagerState = rememberPagerState(pageCount = { tabs.size })
-    val context = LocalContext.current
-    val analytics = LocalAnalyticsTracker.current
-    val uiHintsPrefs = remember { UiHintsPreferencesRepository(context) }
-    val settingsTabsHintShown by uiHintsPrefs.settingsTabsHintShown.collectAsState(initial = false)
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    SettingsPage(title = stringResource(R.string.ui_settings), onNavigateBack = onNavigateBack) { scrollState, insets ->
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val availableHeight = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+            val cardHeight = (availableHeight * 0.22f).coerceIn(120.dp, 168.dp)
+            val colors = MaterialTheme.colorScheme
+            val typography = MaterialTheme.typography
 
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                analytics.logScreenView(tabs.getOrElse(page) { MorpheSettingsTab.APPEARANCE }.analyticsScreen)
-            }
-    }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
-            .collectLatest { page ->
-                if (page != 0 && !settingsTabsHintShown) {
-                    uiHintsPrefs.setSettingsTabsHintShown(true)
-                }
-            }
-    }
-
-    val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomScrollPadding = if (isLandscape) 24.dp else 136.dp + navBarHeight
-
-    Box(modifier = modifier.fillMaxSize()) {
-        if (isLandscape) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                LandscapeNavPanel {
-                    ActionGlassButton(
-                        onClick = onNavigateBack,
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        modifier = Modifier.size(54.dp)
-                    )
-                    tabs.forEachIndexed { index, tab ->
-                        val isSelected = pagerState.currentPage == index
-                        GlassButton(
-                            onClick = { coroutineScope.launch { pagerState.animateScrollToPage(index) } },
-                            isSelected = isSelected,
-                            modifier = Modifier
-                                .width(54.dp)
-                                .weight(1f, fill = false),
-                            contentDescription = tab.title
-                        ) {
-                            ThemedIcon(
-                                imageVector = tab.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                ) { page ->
-                    when (page) {
-                        0 -> AppearanceTabContent(bottomPadding = bottomScrollPadding)
-                        1 -> GeneralTabContent(
-                            onRequestNotificationPermission = onRequestNotificationPermission,
-                            bottomPadding = bottomScrollPadding
-                        )
-                        2 -> AboutTabContent(
-                            onShowLicenses = onShowLicenses,
-                            bottomPadding = bottomScrollPadding
-                        )
-                    }
-                }
-            }
-        } else {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-            ) { page ->
-                when (page) {
-                    0 -> AppearanceTabContent(bottomPadding = bottomScrollPadding)
-                    1 -> GeneralTabContent(
-                        onRequestNotificationPermission = onRequestNotificationPermission,
-                        bottomPadding = bottomScrollPadding
-                    )
-                    2 -> AboutTabContent(
-                        onShowLicenses = onShowLicenses,
-                        bottomPadding = bottomScrollPadding
-                    )
-                }
-            }
-
-            if (!settingsTabsHintShown) {
-                SwipeHintOverlay(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 104.dp + navBarHeight),
-                    text = "Swipe to change tabs"
-                )
-            }
-
-            SettingsBottomPillDock(
-                modifier = Modifier.align(Alignment.BottomCenter)
+            Column(
+                modifier = Modifier.settingsPageContent(scrollState, insets),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ActionGlassButton(
-                    onClick = onNavigateBack,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
-                )
-
-                tabs.forEachIndexed { index, tab ->
-                    val isSelected = pagerState.currentPage == index
-                    GlassButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        },
-                        isSelected = isSelected,
-                        modifier = if (isSelected) Modifier.weight(1f) else Modifier.width(54.dp),
-                        contentDescription = tab.title
+                SettingsSection.entries.forEach { section ->
+                    Surface(
+                        onClick = { onOpenSection(section) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
+                        contentColor = colors.onSurface,
+                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.72f))
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = cardHeight)
+                                .padding(horizontal = 16.dp, vertical = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ThemedIcon(
-                                imageVector = tab.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            if (isSelected) {
+                            Surface(
+                                modifier = Modifier.size(52.dp),
+                                shape = MaterialTheme.shapes.medium,
+                                color = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(section.icon, contentDescription = null, modifier = Modifier.size(26.dp))
+                                }
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(stringResource(section.titleRes), style = typography.titleLarge)
                                 Text(
-                                    text = tab.title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = stringResource(section.descriptionRes),
+                                    style = typography.bodyLarge,
+                                    color = colors.onSurfaceVariant
                                 )
                             }
+                            ForwardChevronIcon(Modifier.size(24.dp))
                         }
                     }
                 }
@@ -302,23 +202,91 @@ fun SettingsScreen(
 }
 
 @Composable
-fun AppearanceTabContent(bottomPadding: androidx.compose.ui.unit.Dp = 96.dp) {
+internal fun SettingsSectionScreen(
+    section: SettingsSection,
+    onNavigateBack: () -> Unit,
+    onShowLicenses: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    newsRepository: SpaceNewsRepository?,
+    onOpenNewsArticle: (String) -> Unit
+) {
+    val analytics = LocalAnalyticsTracker.current
+    LaunchedEffect(section) {
+        analytics.logScreenView(section.analyticsScreen)
+    }
+    SettingsPage(title = stringResource(section.titleRes), onNavigateBack = onNavigateBack) { scrollState, insets ->
+        when (section) {
+            SettingsSection.APPEARANCE -> AppearanceTabContent(scrollState, insets)
+            SettingsSection.GENERAL -> GeneralTabContent(
+                scrollState, insets, onRequestNotificationPermission, newsRepository, onOpenNewsArticle
+            )
+            SettingsSection.ABOUT -> AboutTabContent(scrollState, insets, onShowLicenses)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsPage(
+    title: String,
+    onNavigateBack: () -> Unit,
+    content: @Composable (ScrollState, PaddingValues) -> Unit
+) {
+    val scrollState = rememberScrollState()
+    val hasScrolled by remember { derivedStateOf { scrollState.value > 0 } }
+
+    AsteriaFrostedScaffold(
+        showHeaderBackdrop = hasScrolled,
+        topBar = { chrome ->
+            AsteriaHeader(
+                title = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                },
+                navigationIcon = { AsteriaBackButton(onNavigateBack) },
+                backdrop = chrome
+            )
+        }
+    ) { insets ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            ) {
+                content(scrollState, insets)
+            }
+        }
+    }
+}
+
+private fun Modifier.settingsPageContent(scrollState: ScrollState, insets: PaddingValues): Modifier =
+    fillMaxSize()
+        .verticalScroll(scrollState)
+        .padding(
+            start = 16.dp,
+            top = insets.calculateTopPadding() + 12.dp,
+            end = 16.dp,
+            bottom = insets.calculateBottomPadding() + 20.dp
+        )
+
+@Composable
+private fun AppearanceTabContent(scrollState: ScrollState, insets: PaddingValues) {
     val context = LocalContext.current
     val analytics = LocalAnalyticsTracker.current
     val coroutineScope = rememberCoroutineScope()
     val themePrefs = remember { ThemePreferencesRepository(context) }
     val bgPrefs = remember { BackgroundPreferencesRepository(context) }
-    val followSystem by themePrefs.followSystem.collectAsState(initial = true)
-    val isDarkMode by themePrefs.isDarkMode.collectAsState(initial = false)
-    val pureBlack by themePrefs.pureBlack.collectAsState(initial = false)
-    val customAccent by themePrefs.customAccent.collectAsState(initial = null)
-    val customThemeColor by themePrefs.customThemeColor.collectAsState(initial = null)
-    val dynamicColor by themePrefs.dynamicColor.collectAsState(initial = true)
+    val appearance by themePrefs.values.collectAsState(initial = ThemePreferences())
     val currentBgName by bgPrefs.backgroundType.collectAsState(initial = BackgroundType.DEFAULT.name)
     val enableParallax by bgPrefs.enableParallax.collectAsState(initial = true)
     val seasonalThemes by bgPrefs.seasonalThemes.collectAsState(initial = true)
     val randomInterval by bgPrefs.randomInterval.collectAsState(initial = RandomInterval.ON_LAUNCH)
-    val supportsDynamicColor = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
 
     var showBackgroundDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
@@ -345,72 +313,24 @@ fun AppearanceTabContent(bottomPadding: androidx.compose.ui.unit.Dp = 96.dp) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = bottomPadding
-                )
-            ),
+        modifier = Modifier.settingsPageContent(scrollState, insets),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SectionTitle(title = "Theme", icon = Icons.Outlined.Palette)
-        ThemeSelector(
-            followSystem = followSystem,
-            isDarkMode = isDarkMode,
-            pureBlack = pureBlack,
-            dynamicColor = dynamicColor,
-            onFollowSystemChanged = {
-                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to if (it) "system" else "manual"))
-                coroutineScope.launch { themePrefs.updateFollowSystem(it) }
-            },
-            onDarkModeChanged = {
-                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to if (it) "dark" else "light"))
-                coroutineScope.launch { themePrefs.updateDarkMode(it) }
-            },
-            onPureBlackChanged = {
-                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to if (it) "pure_black_on" else "pure_black_off"))
-                coroutineScope.launch { themePrefs.updatePureBlack(it) }
-            },
-            onDynamicColorChanged = {
-                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to if (it) "dynamic_on" else "dynamic_off"))
-                coroutineScope.launch { themePrefs.updateDynamicColor(it) }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-        SectionTitle(title = "Accent Color", icon = Icons.Outlined.Palette)
-        AccentColorSelector(
-            selectedColorHex = customAccent ?: customThemeColor,
-            onColorSelected = { color ->
-                analytics.logEvent(
-                    AnalyticsEvents.THEME_CHANGED,
-                    mapOf(AnalyticsParams.MODE to if (color == null) "accent_default" else "accent_custom")
-                )
-                coroutineScope.launch {
-                    if (color == null) {
-                        themePrefs.updateCustomAccent(null)
-                        themePrefs.updateCustomThemeColor(null)
-                    } else {
-                        val hex = color.toHexString()
-                        themePrefs.updateCustomAccent(hex)
-                        themePrefs.updateCustomThemeColor(hex)
-                    }
-                }
-            },
-            dynamicColorEnabled = dynamicColor && supportsDynamicColor
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-        SectionTitle(title = "Animation & Effects", icon = Icons.Outlined.AutoAwesome)
+        SectionTitle(title = stringResource(R.string.ui_effects), icon = Icons.Outlined.AutoAwesome)
         SettingsGroup {
+            SettingsSwitchItem(
+                icon = Icons.Outlined.BlurOn,
+                title = stringResource(R.string.ui_blur),
+                description = stringResource(R.string.ui_blur_subtitle),
+                checked = appearance.frostedSurfaces,
+                onCheckedChange = { enabled ->
+                    coroutineScope.launch { themePrefs.updateFrostedSurfaces(enabled) }
+                }
+            )
+            SettingsDivider()
             SettingsItem(
                 icon = getBackgroundIcon(currentBackground),
-                title = "Background Animation",
+                title = stringResource(R.string.ui_background),
                 description = backgroundSubtitle,
                 showChevron = true,
                 onClick = { showBackgroundDialog = true }
@@ -419,11 +339,25 @@ fun AppearanceTabContent(bottomPadding: androidx.compose.ui.unit.Dp = 96.dp) {
             SettingsItem(
                 icon = Icons.Outlined.Restore,
                 title = "Reset Appearance",
-                description = "Restore default theme, accent color, and animation settings",
+                description = "Restore the default theme, frosted surfaces, and background settings",
                 showChevron = true,
                 onClick = { showResetDialog = true }
             )
         }
+
+        SectionTitle(title = stringResource(R.string.ui_theme), icon = Icons.Outlined.Palette)
+        ThemeSelector(
+            selectedMode = appearance.mode,
+            dynamicColor = appearance.dynamicColor,
+            onThemeModeChanged = { mode ->
+                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to mode.name.lowercase(Locale.ROOT)))
+                coroutineScope.launch { themePrefs.updateThemeMode(mode) }
+            },
+            onDynamicColorChanged = {
+                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to if (it) "dynamic_on" else "dynamic_off"))
+                coroutineScope.launch { themePrefs.updateDynamicColor(it) }
+            }
+        )
     }
 
     if (showBackgroundDialog) {
@@ -458,21 +392,17 @@ fun AppearanceTabContent(bottomPadding: androidx.compose.ui.unit.Dp = 96.dp) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
             title = { Text("Reset Appearance") },
-            text = { Text("Restore theme mode, accent color, animated background, and seasonal preferences to their defaults?") },
+            text = { Text("Restore the default theme, frosted surfaces, and background settings?") },
             confirmButton = {
                 Button(
                     onClick = {
                         analytics.logEvent(AnalyticsEvents.APPEARANCE_RESET)
                         coroutineScope.launch {
-                            themePrefs.updateFollowSystem(true)
-                            themePrefs.updateDarkMode(false)
-                            themePrefs.updatePureBlack(false)
-                            themePrefs.updateDynamicColor(true)
-                            themePrefs.updateCustomAccent(null)
-                            themePrefs.updateCustomThemeColor(null)
+                            themePrefs.reset()
                             bgPrefs.updateBackgroundType(BackgroundType.SPACE.name)
                             bgPrefs.updateEnableParallax(true)
                             bgPrefs.updateSeasonalThemes(true)
+                            bgPrefs.updateRandomInterval(RandomInterval.ON_LAUNCH)
                             showResetDialog = false
                         }
                     }
@@ -491,35 +421,33 @@ fun AppearanceTabContent(bottomPadding: androidx.compose.ui.unit.Dp = 96.dp) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GeneralTabContent(
-    onRequestNotificationPermission: () -> Unit = {},
-    bottomPadding: androidx.compose.ui.unit.Dp = 96.dp
+private fun GeneralTabContent(
+    scrollState: ScrollState,
+    insets: PaddingValues,
+    onRequestNotificationPermission: () -> Unit,
+    newsRepository: SpaceNewsRepository?,
+    onOpenNewsArticle: (String) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val notificationPrefs = remember { NotificationPreferencesRepository(context) }
+    val newsPrefs = remember { NewsPreferencesRepository(context) }
     val dailyNotificationsEnabled by notificationPrefs.dailyNotificationsEnabled.collectAsState(initial = true)
+    val announcementsEnabled by notificationPrefs.announcementsEnabled.collectAsState(initial = true)
     val wifiOnlyPrefetch by notificationPrefs.wifiOnlyPrefetch.collectAsState(initial = false)
     val notificationHour by notificationPrefs.notificationHour.collectAsState(initial = 9)
     val notificationMinute by notificationPrefs.notificationMinute.collectAsState(initial = 0)
+    val notifiedNewsSources by newsPrefs.notifiedSources.collectAsState(initial = emptySet())
+    val excludedNewsSources by newsPrefs.excludedSources.collectAsState(initial = emptySet())
     val backgroundPrefs = remember { BackgroundPreferencesRepository(context) }
     val analytics = LocalAnalyticsTracker.current
     val hyperdriveThreshold by backgroundPrefs.hyperdriveThresholdMinutes.collectAsState(initial = 1)
     val showSpaceNewsOnHome by backgroundPrefs.showSpaceNewsOnHome.collectAsState(initial = true)
     var showTimePicker by remember { mutableStateOf(false) }
+    var showNewsSources by rememberSaveable { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = bottomPadding
-                )
-            ),
+        modifier = Modifier.settingsPageContent(scrollState, insets),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionTitle(title = "Notifications", icon = Icons.Outlined.Notifications)
@@ -560,6 +488,55 @@ fun GeneralTabContent(
                 checked = wifiOnlyPrefetch,
                 onCheckedChange = { coroutineScope.launch { notificationPrefs.updateWifiOnlyPrefetch(it) } }
             )
+            if (PlatformPushManager.isSupported) {
+                SettingsDivider()
+                SettingsSwitchItem(
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = "App Updates & Announcements",
+                    description = "Receive alerts about new features and major releases",
+                    checked = announcementsEnabled,
+                    onCheckedChange = { enabled ->
+                        coroutineScope.launch {
+                            notificationPrefs.updateAnnouncementsEnabled(enabled)
+                            PlatformPushManager.setAnnouncementsEnabled(context, enabled)
+                            if (enabled) onRequestNotificationPermission()
+                        }
+                    }
+                )
+            }
+            if (newsRepository != null) {
+                SettingsDivider()
+                SettingsItem(
+                    icon = Icons.Outlined.Newspaper,
+                    title = "News Source Alerts",
+                    description = if (notifiedNewsSources.isEmpty() && excludedNewsSources.isEmpty()) {
+                        "Manage per-source alerts and hidden publishers"
+                    } else {
+                        "Following ${notifiedNewsSources.size} source(s) • ${excludedNewsSources.size} hidden"
+                    },
+                    onClick = { showNewsSources = true },
+                    showChevron = true,
+                    trailingContent = if (notifiedNewsSources.isNotEmpty()) {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            newsPrefs.clearNotifiedSources()
+                                            NewsSourceNotificationWorker.syncSchedule(context)
+                                        }
+                                    }
+                                ) {
+                                    Text("Clear")
+                                }
+                                ForwardChevronIcon()
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -677,6 +654,18 @@ fun GeneralTabContent(
         }
     }
 
+    if (showNewsSources && newsRepository != null) {
+        val newsViewModel = spaceNewsViewModel(newsRepository)
+        val newsState by newsViewModel.uiState.collectAsStateWithLifecycle()
+        SpaceNewsSourcesDialog(
+            viewModel = newsViewModel,
+            uiState = newsState,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onArticleClick = onOpenNewsArticle,
+            onDismiss = { showNewsSources = false }
+        )
+    }
+
     if (showTimePicker) {
         val timePickerState = rememberTimePickerState(
             initialHour = notificationHour,
@@ -717,9 +706,10 @@ fun GeneralTabContent(
 }
 
 @Composable
-fun AboutTabContent(
-    onShowLicenses: () -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp = 96.dp
+private fun AboutTabContent(
+    scrollState: ScrollState,
+    insets: PaddingValues,
+    onShowLicenses: () -> Unit
 ) {
     val context = LocalContext.current
     val analytics = LocalAnalyticsTracker.current
@@ -733,17 +723,7 @@ fun AboutTabContent(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = bottomPadding
-                )
-            ),
+        modifier = Modifier.settingsPageContent(scrollState, insets),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
@@ -862,7 +842,7 @@ fun AboutTabContent(
             AsteriaSettingsDivider()
             SettingsItem(
                 icon = Icons.Outlined.Description,
-                title = "Open Source Licenses",
+                title = stringResource(R.string.ui_licenses),
                 description = "View third-party libraries and attributions",
                 showChevron = true,
                 onClick = onShowLicenses

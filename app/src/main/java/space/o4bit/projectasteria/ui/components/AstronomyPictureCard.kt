@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -128,8 +129,9 @@ fun AstronomyPictureCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 10.dp)
                     .height(mediaHeight)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 when {
@@ -215,6 +217,23 @@ fun AstronomyPictureCard(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
+                                FilledTonalIconButton(
+                                    onClick = onCardClick,
+                                    colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = Color.Black.copy(alpha = 0.55f),
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp)
+                                        .size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Fullscreen,
+                                        contentDescription = "Open full screen video",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
@@ -287,20 +306,19 @@ fun AstronomyPictureCard(
                         )
                     }
                     val isFav = enhancedPicture.isFavorite
-                    IconButton(
+                    StarburstIconButton(
+                        isActive = isFav,
+                        activeIcon = Icons.Filled.Favorite,
+                        inactiveIcon = Icons.Outlined.FavoriteBorder,
+                        activeTint = MaterialTheme.colorScheme.error,
+                        inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        activeContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
                         onClick = { onToggleFavorite(!isFav) },
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isFav) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
-                            tint = if (isFav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                        buttonSize = 38.dp,
+                        iconSize = 20.dp
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(

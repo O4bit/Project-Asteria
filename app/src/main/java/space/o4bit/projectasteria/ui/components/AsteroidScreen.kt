@@ -1,4 +1,6 @@
 package space.o4bit.projectasteria.ui.components
+import androidx.compose.ui.res.stringResource
+import space.o4bit.projectasteria.R
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,10 +28,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,9 +39,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,24 +115,11 @@ fun AsteroidScreen(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        modifier = Modifier.padding(start = 12.dp),
-                        text = "Near-Earth Objects",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
+            AsteriaHeader(
+                title = { AsteriaTopBarTitle(text = stringResource(R.string.ui_near_earth_objects)) },
                 actions = {
-                    IconButton(onClick = onSettingsClick) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                )
+                    AsteriaSettingsIconButton(onClick = onSettingsClick)
+                }
             )
         }
     ) { innerPadding ->
@@ -146,7 +130,7 @@ fun AsteroidScreen(
                 .consumeWindowInsets(innerPadding)
         ) {
             SortFilterHeader(
-                sortLabel = sortBy.label,
+                sortLabel = stringResource(sortBy.labelRes),
                 sortDirection = sortDirection,
                 onOpenSortSheet = { showSortSheet = true },
                 onToggleDirection = { viewModel.toggleDirection() },
@@ -156,7 +140,9 @@ fun AsteroidScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 when (val state = uiState) {
                     is AsteroidUiState.Loading -> {
-                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                        AsteriaLoadingIndicator(
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                     }
                     is AsteroidUiState.Error -> {
                         Column(
@@ -177,7 +163,7 @@ fun AsteroidScreen(
                                 modifier = Modifier.align(Alignment.Center)
                             )
                         } else {
-                            PullToRefreshBox(
+                            AsteriaPullToRefreshBox(
                                 isRefreshing = isRefreshing,
                                 onRefresh = { viewModel.refresh() },
                                 modifier = Modifier.fillMaxSize()
@@ -246,7 +232,7 @@ fun AsteroidScreen(
             SortOptionBottomSheet(
                 options = AsteroidSortBy.entries,
                 selectedOption = sortBy,
-                getOptionLabel = { it.label },
+                getOptionLabel = { stringResource(it.labelRes) },
                 onOptionSelected = { viewModel.setSortBy(it) },
                 onDismissRequest = { showSortSheet = false }
             )

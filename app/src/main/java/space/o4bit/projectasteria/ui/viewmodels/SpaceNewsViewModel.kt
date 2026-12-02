@@ -20,6 +20,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.data.local.NewsArticleEntity
 import space.o4bit.projectasteria.data.model.news.NewsContentType
+import space.o4bit.projectasteria.data.preferences.NewsPreferences
 import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
 
 enum class SpaceNewsTab(val label: String, val contentType: NewsContentType?) {
@@ -35,6 +36,8 @@ data class SpaceNewsUiState(
     val selectedTab: SpaceNewsTab = SpaceNewsTab.ARTICLES,
     val searchQuery: String = "",
     val selectedSource: String? = null,
+    val excludedSources: Set<String> = emptySet(),
+    val notifiedSources: Set<String> = emptySet(),
     val availableSources: List<String> = emptyList(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -48,7 +51,9 @@ data class SpaceNewsUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class SpaceNewsViewModel(
-    private val repository: SpaceNewsRepository
+    private val repository: SpaceNewsRepository,
+    private val newsPreferences: NewsPreferences? = null,
+    private val onNotifiedSourcesChanged: (suspend () -> Unit)? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SpaceNewsUiState(isLoading = true))
@@ -57,6 +62,8 @@ class SpaceNewsViewModel(
     private val selectedTabFlow = MutableStateFlow(SpaceNewsTab.ARTICLES)
     private val searchQueryFlow = MutableStateFlow("")
     private val selectedSourceFlow = MutableStateFlow<String?>(null)
+    private val excludedSourcesFlow = MutableStateFlow<Set<String>>(emptySet())
+    private val notifiedSourcesFlow = MutableStateFlow<Set<String>>(emptySet())
     private val remoteSourcesFlow = MutableStateFlow<List<String>>(emptyList())
     private val fetchedSourcePostsFlow = MutableStateFlow<Map<SpaceNewsTab, Map<String, List<NewsArticleEntity>>>>(emptyMap())
     private val pendingPrefetchSources = LinkedHashSet<String>()
@@ -67,10 +74,50 @@ class SpaceNewsViewModel(
     private var fetchJob: Job? = null
 
     init {
+        observePreferences()
         observeFeed()
         observeSources()
         observeRemoteFilterChanges()
         loadSources()
+    }
+
+    private fun observePreferences() {
+        val prefs = newsPreferences ?: return
+        viewModelScope.launch {
+            prefs.excludedSources.collect { excluded ->
+                excludedSourcesFlow.value = excluded
+                val activeSelected = selectedSourceFlow.value
+                val shouldClearSelected = activeSelected != null &&
+                    excluded.any { it.equals(activeSelected, ignoreCase = true) }
+                if (shouldClearSelected) {
+                    selectedSourceFlow.value = null
+                }
+                _uiState.update { current ->
+                    current.copy(
+                        excludedSources = excluded,
+                        selectedSource = if (shouldClearSelected) null else current.selectedSource
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            prefs.notifiedSources.collect { notified ->
+                notifiedSourcesFlow.value = notified
+                _uiState.update { it.copy(notifiedSources = notified) }
+            }
+        }
+        viewModelScope.launch {
+            prefs.selectedSource.collect { savedSource ->
+                val clean = savedSource?.trim()?.takeIf { it.isNotEmpty() }
+                val isExcluded = clean != null &&
+                    excludedSourcesFlow.value.any { it.equals(clean, ignoreCase = true) }
+                val effective = if (isExcluded) null else clean
+                if (selectedSourceFlow.value != effective) {
+                    selectedSourceFlow.value = effective
+                    _uiState.update { it.copy(selectedSource = effective) }
+                }
+            }
+        }
     }
 
     private fun observeFeed() {
@@ -89,8 +136,9 @@ class SpaceNewsViewModel(
                 tabAndItemsFlow,
                 searchQueryFlow,
                 selectedSourceFlow,
+                excludedSourcesFlow,
                 fetchedSourcePostsFlow
-            ) { (tab, items), query, source, fetchedByTab ->
+            ) { (tab, items), query, source, excluded, fetchedByTab ->
                 val roomBySource = items
                     .filter { it.newsSite.isNotBlank() }
                     .groupBy { it.newsSite }
@@ -102,7 +150,8 @@ class SpaceNewsViewModel(
                         fetchedBySource = fetchedByTab[tab].orEmpty()
                     )
                 }
-                filterArticles(items, query, source) to postsBySource
+                val effectiveExcluded = if (tab == SpaceNewsTab.SAVED) emptySet() else excluded
+                filterArticles(items, query, source, effectiveExcluded) to postsBySource
             }.collect { (filtered, groupedBySource) ->
                 _uiState.update { current ->
                     val shouldStopLoading = filtered.isNotEmpty() || current.selectedTab == SpaceNewsTab.SAVED
@@ -252,6 +301,66 @@ class SpaceNewsViewModel(
         val next = source?.trim()?.takeIf { it.isNotEmpty() }
         selectedSourceFlow.value = next
         _uiState.update { it.copy(selectedSource = next) }
+        viewModelScope.launch {
+            newsPreferences?.setSelectedSource(next)
+        }
+    }
+
+    fun toggleExcludeSource(source: String) {
+        val clean = source.trim().takeIf { it.isNotEmpty() } ?: return
+        val currentlyExcluded = excludedSourcesFlow.value.any { it.equals(clean, ignoreCase = true) }
+        val nextExcluded = if (currentlyExcluded) {
+            excludedSourcesFlow.value.filterNot { it.equals(clean, ignoreCase = true) }.toSet()
+        } else {
+            excludedSourcesFlow.value + clean
+        }
+        excludedSourcesFlow.value = nextExcluded
+        val shouldClearSelected = !currentlyExcluded &&
+            selectedSourceFlow.value?.equals(clean, ignoreCase = true) == true
+        if (shouldClearSelected) {
+            selectedSourceFlow.value = null
+        }
+        _uiState.update { current ->
+            current.copy(
+                excludedSources = nextExcluded,
+                selectedSource = if (shouldClearSelected) null else current.selectedSource
+            )
+        }
+        viewModelScope.launch {
+            newsPreferences?.toggleExcludedSource(clean)
+        }
+    }
+
+    fun clearExcludedSources() {
+        excludedSourcesFlow.value = emptySet()
+        _uiState.update { it.copy(excludedSources = emptySet()) }
+        viewModelScope.launch {
+            newsPreferences?.clearExcludedSources()
+        }
+    }
+
+    fun toggleNotifySource(source: String): Boolean {
+        val clean = source.trim().takeIf { it.isNotEmpty() } ?: return false
+        val currentlyNotified = notifiedSourcesFlow.value.any { it.equals(clean, ignoreCase = true) }
+        val enabledNow = !currentlyNotified
+        val nextNotified = if (currentlyNotified) {
+            notifiedSourcesFlow.value.filterNot { it.equals(clean, ignoreCase = true) }.toSet()
+        } else {
+            notifiedSourcesFlow.value + clean
+        }
+        notifiedSourcesFlow.value = nextNotified
+        _uiState.update { it.copy(notifiedSources = nextNotified) }
+        val latestKnownId = _uiState.value.postsBySource[clean]
+            ?.maxOfOrNull { it.articleId }
+            ?: _uiState.value.articles.filter { it.newsSite.equals(clean, ignoreCase = true) }.maxOfOrNull { it.articleId }
+        viewModelScope.launch {
+            if (enabledNow && latestKnownId != null) {
+                newsPreferences?.updateLastNotifiedArticleId(clean, latestKnownId.toInt())
+            }
+            newsPreferences?.toggleNotifiedSource(clean)
+            onNotifiedSourcesChanged?.invoke()
+        }
+        return enabledNow
     }
 
     fun prefetchSources(sources: List<String>) {
@@ -482,27 +591,32 @@ class SpaceNewsViewModel(
     private fun filterArticles(
         items: List<NewsArticleEntity>,
         query: String,
-        source: String?
+        source: String?,
+        excludedSources: Set<String>
     ): List<NewsArticleEntity> {
         val cleanQuery = query.trim().lowercase()
         val cleanSource = source?.trim()?.takeIf { it.isNotEmpty() }
         return items.filter { item ->
+            val isExcluded = cleanSource == null &&
+                excludedSources.any { it.equals(item.newsSite, ignoreCase = true) }
             val matchesSource = cleanSource == null || item.newsSite.equals(cleanSource, ignoreCase = true)
             val matchesQuery = cleanQuery.isEmpty() ||
                 item.title.lowercase().contains(cleanQuery) ||
                 item.summary.lowercase().contains(cleanQuery) ||
                 item.newsSite.lowercase().contains(cleanQuery) ||
                 item.authorsSummary.lowercase().contains(cleanQuery)
-            matchesSource && matchesQuery
+            !isExcluded && matchesSource && matchesQuery
         }
     }
 
     class Factory(
-        private val repository: SpaceNewsRepository
+        private val repository: SpaceNewsRepository,
+        private val newsPreferences: NewsPreferences? = null,
+        private val onNotifiedSourcesChanged: (suspend () -> Unit)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SpaceNewsViewModel(repository) as T
+            return SpaceNewsViewModel(repository, newsPreferences, onNotifiedSourcesChanged) as T
         }
     }
 

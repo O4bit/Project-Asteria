@@ -81,4 +81,23 @@ class SatelliteTrackerViewModelTest {
         assertNull(vm.uiState.value.selectedNoradId)
         runCurrent()
     }
+
+    @Test
+    fun trackingFromDetailsClosesSheetAndKeepsTargetHighlighted() = runTest {
+        val vm = SatelliteTrackerViewModel(repository, enableTicker = false)
+        advanceUntilIdle()
+
+        vm.selectSatellite(20580)
+        assertEquals(25544, vm.uiState.value.trackedNoradId)
+
+        vm.toggleTracking(20580, dismissDetailOnStart = true)
+        assertNull(vm.uiState.value.selectedNoradId)
+        assertEquals(20580, vm.uiState.value.trackedNoradId)
+        assertEquals(20580, vm.uiState.value.highlightedSatellite?.noradId)
+
+        vm.selectSatellite(20580)
+        vm.toggleTracking(20580, dismissDetailOnStart = true)
+        assertNull(vm.uiState.value.trackedNoradId)
+        assertEquals(20580, vm.uiState.value.selectedNoradId)
+    }
 }

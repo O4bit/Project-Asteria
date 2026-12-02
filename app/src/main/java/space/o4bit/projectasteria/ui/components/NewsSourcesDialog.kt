@@ -29,8 +29,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,12 +65,17 @@ fun NewsSourcesDialog(
     availableSources: List<String>,
     postsBySource: Map<String, List<NewsArticleEntity>>,
     selectedSource: String?,
+    excludedSources: Set<String> = emptySet(),
+    notifiedSources: Set<String> = emptySet(),
     selectedTabLabel: String,
     isSavedTab: Boolean,
     loadingSources: Set<String>,
     attemptedSources: Set<String>,
     sourceLoadErrors: Map<String, String>,
     onSelectSource: (String?) -> Unit,
+    onToggleExcludeSource: (String) -> Unit = {},
+    onToggleNotifySource: (String) -> Unit = {},
+    onClearExcludedSources: () -> Unit = {},
     onPrefetchSources: (List<String>) -> Unit,
     onExpandSource: (String) -> Unit,
     onArticleClick: (NewsArticleEntity) -> Unit,
@@ -75,6 +83,18 @@ fun NewsSourcesDialog(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var expandedSource by rememberSaveable { mutableStateOf(selectedSource) }
+    var previewImageArticle by remember { mutableStateOf<NewsArticleEntity?>(null) }
+
+    val previewTarget = previewImageArticle
+    val previewImageUrl = previewTarget?.imageUrl?.takeIf { it.isNotBlank() }
+    if (previewTarget != null && previewImageUrl != null) {
+        FullscreenImageDialog(
+            imageUrl = previewImageUrl,
+            title = previewTarget.title,
+            subtitle = previewTarget.newsSite.takeIf { it.isNotBlank() },
+            onDismiss = { previewImageArticle = null }
+        )
+    }
 
     val initialCounts = remember(selectedTabLabel) {
         postsBySource.mapValues { it.value.size }
@@ -167,9 +187,9 @@ fun NewsSourcesDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(12.dp),
-                                        strokeWidth = 1.5.dp
+                                    AsteriaLoadingIndicator(
+                                        size = 20.dp,
+                                        contained = false
                                     )
                                     Text(
                                         text = "${mergedSources.size} publishers • Pulling posts...",
@@ -190,6 +210,44 @@ fun NewsSourcesDialog(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close sources dialog"
                             )
+                        }
+                    }
+
+                    if (excludedSources.isNotEmpty() || notifiedSources.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (notifiedSources.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                ) {
+                                    Text(
+                                        text = "${notifiedSources.size} alert${if (notifiedSources.size == 1) "" else "s"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (excludedSources.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                    modifier = Modifier.clickable(onClick = onClearExcludedSources)
+                                ) {
+                                    Text(
+                                        text = "${excludedSources.size} hidden • Tap to unhide all",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -274,7 +332,11 @@ fun NewsSourcesDialog(
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
-                                    text = "No sources matching \"$searchQuery\"",
+                                    text = if (searchQuery.isBlank()) {
+                                        "No publishers available yet"
+                                    } else {
+                                        "No sources matching \"$searchQuery\""
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -296,6 +358,8 @@ fun NewsSourcesDialog(
                             ) { source ->
                                 val posts = postsBySource[source].orEmpty()
                                 val isSelected = selectedSource == source
+                                val isExcluded = excludedSources.any { it.equals(source, ignoreCase = true) }
+                                val isNotified = notifiedSources.any { it.equals(source, ignoreCase = true) }
                                 val isExpanded = expandedSource == source
                                 val isLoadingThisSource = source in loadingSources
                                 val hasAttempted = source in attemptedSources
@@ -304,6 +368,8 @@ fun NewsSourcesDialog(
                                     source = source,
                                     posts = posts,
                                     isSelected = isSelected,
+                                    isExcluded = isExcluded,
+                                    isNotified = isNotified,
                                     isExpanded = isExpanded,
                                     isLoading = isLoadingThisSource,
                                     hasAttempted = hasAttempted,
@@ -324,10 +390,15 @@ fun NewsSourcesDialog(
                                         onSelectSource(source)
                                         onDismiss()
                                     },
+                                    onToggleNotify = { onToggleNotifySource(source) },
+                                    onToggleExclude = { onToggleExcludeSource(source) },
                                     onRetryLoad = { onExpandSource(source) },
                                     onArticleClick = { article ->
                                         onArticleClick(article)
                                         onDismiss()
+                                    },
+                                    onImageClick = { article ->
+                                        previewImageArticle = article
                                     }
                                 )
                             }
@@ -344,6 +415,8 @@ private fun SourceExpandableCard(
     source: String,
     posts: List<NewsArticleEntity>,
     isSelected: Boolean,
+    isExcluded: Boolean,
+    isNotified: Boolean,
     isExpanded: Boolean,
     isLoading: Boolean,
     hasAttempted: Boolean,
@@ -352,23 +425,26 @@ private fun SourceExpandableCard(
     isSavedTab: Boolean,
     onToggleExpand: () -> Unit,
     onFilterClick: () -> Unit,
+    onToggleNotify: () -> Unit,
+    onToggleExclude: () -> Unit,
     onRetryLoad: () -> Unit,
-    onArticleClick: (NewsArticleEntity) -> Unit
+    onArticleClick: (NewsArticleEntity) -> Unit,
+    onImageClick: (NewsArticleEntity) -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-        } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+        color = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+            isExcluded -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.16f)
+            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
         },
         border = BorderStroke(
             if (isSelected) 1.5.dp else 1.dp,
-            if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isExcluded -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             }
         )
     ) {
@@ -377,20 +453,25 @@ private fun SourceExpandableCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = source,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (isExcluded) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val subtitle = when {
+                    val baseSubtitle = when {
+                        isExcluded -> "Hidden from feed"
                         posts.isNotEmpty() -> "${posts.size} post${if (posts.size == 1) "" else "s"}"
                         isSavedTab -> "No saved posts"
                         loadError != null -> "Failed to load • Tap to retry"
@@ -402,23 +483,48 @@ private fun SourceExpandableCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(12.dp),
-                                strokeWidth = 1.5.dp
+                        if (isLoading && !isExcluded) {
+                            AsteriaLoadingIndicator(
+                                size = 18.dp,
+                                contained = false
                             )
                         }
                         Text(
-                            text = subtitle,
+                            text = baseSubtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isExcluded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
+                IconButton(
+                    onClick = onToggleNotify,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isNotified) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                        contentDescription = if (isNotified) "Disable alerts for $source" else "Notify when $source posts",
+                        tint = if (isNotified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onToggleExclude,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isExcluded) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (isExcluded) "Show $source in feed" else "Hide $source from feed",
+                        tint = if (isExcluded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
                 TextButton(
                     onClick = onFilterClick,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    enabled = !isExcluded,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     if (isSelected) {
                         Icon(
@@ -458,9 +564,9 @@ private fun SourceExpandableCard(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
+                                AsteriaLoadingIndicator(
+                                    size = 24.dp,
+                                    contained = false
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
@@ -511,6 +617,7 @@ private fun SourceExpandableCard(
                                     NewsArticleImage(
                                         imageUrl = post.imageUrl,
                                         contentDescription = post.title,
+                                        onClick = { onImageClick(post) },
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(RoundedCornerShape(8.dp))

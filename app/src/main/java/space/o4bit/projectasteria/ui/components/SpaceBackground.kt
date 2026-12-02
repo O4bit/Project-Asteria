@@ -20,11 +20,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import space.o4bit.projectasteria.ui.components.backgrounds.BACKGROUND_FRAME_INTERVAL_MS
+import space.o4bit.projectasteria.ui.components.backgrounds.LocalPauseBackgroundMotion
 import space.o4bit.projectasteria.ui.components.backgrounds.rememberIsResumed
 import space.o4bit.projectasteria.ui.components.backgrounds.rememberParallaxState
 import kotlin.math.cos
@@ -53,17 +56,22 @@ fun SpaceBackground(
     val isDarkTheme = surfaceColor.luminance() < 0.5f
     val starColor = if (isDarkTheme) Color.White else Color(0xFF1A2530)
     val backgroundGradient = remember(surfaceColor, surfaceVariant) {
-        Brush.verticalGradient(
-            colors = listOf(
-                surfaceColor.copy(alpha = 0.98f),
-                surfaceVariant.copy(alpha = 0.95f),
-                surfaceColor.copy(alpha = 0.92f),
-                surfaceColor
+        if (surfaceColor == Color.Black) {
+            SolidColor(surfaceColor)
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    surfaceColor.copy(alpha = 0.98f),
+                    surfaceVariant.copy(alpha = 0.95f),
+                    surfaceColor.copy(alpha = 0.92f),
+                    surfaceColor
+                )
             )
-        )
+        }
     }
     val starPool = remember { SpaceStarPool(180) }
     val baseProgressState = remember { mutableFloatStateOf(0f) }
+    val pauseMotion = LocalPauseBackgroundMotion.current
     val currentSpeedMultiplier = remember { Animatable(1f) }
     LaunchedEffect(speedMultiplier) {
         currentSpeedMultiplier.animateTo(
@@ -71,11 +79,18 @@ fun SpaceBackground(
             animationSpec = tween(durationMillis = 3000, easing = LinearOutSlowInEasing)
         )
     }
-    LaunchedEffect(isResumed) {
+    LaunchedEffect(isResumed, pauseMotion) {
         if (!isResumed) return@LaunchedEffect
         var lastFrameMs = 0L
         while (true) {
             withInfiniteAnimationFrameMillis { frameMs ->
+                if (pauseMotion()) {
+                    lastFrameMs = frameMs
+                    return@withInfiniteAnimationFrameMillis
+                }
+                if (lastFrameMs != 0L && frameMs - lastFrameMs < BACKGROUND_FRAME_INTERVAL_MS) {
+                    return@withInfiniteAnimationFrameMillis
+                }
                 val delta = if (lastFrameMs == 0L) 16L else (frameMs - lastFrameMs).coerceIn(0L, 64L)
                 lastFrameMs = frameMs
                 val nextProgress = baseProgressState.floatValue + (delta / 16f) * 0.0008f * currentSpeedMultiplier.value

@@ -45,6 +45,7 @@ class SatelliteTrackerViewModel(
 
     private var cachedElements: List<SatelliteElementEntity> = emptyList()
     private var latestIssPosition: IssPosition? = null
+    private var issUpdateIntervalMs: Long = IssUpdateInterval.FIVE_SEC.intervalMs
     private var isScreenActive = true
 
     init {
@@ -96,6 +97,10 @@ class SatelliteTrackerViewModel(
         }
     }
 
+    fun setIssUpdateIntervalMs(intervalMs: Long) {
+        issUpdateIntervalMs = intervalMs
+    }
+
     fun selectCategory(category: SatelliteCategory?) {
         _uiState.update { current ->
             val filtered = filterByCategory(current.satellites, category)
@@ -114,10 +119,13 @@ class SatelliteTrackerViewModel(
         _uiState.update { it.copy(selectedNoradId = null) }
     }
 
-    fun toggleTracking(noradId: Int) {
+    fun toggleTracking(noradId: Int, dismissDetailOnStart: Boolean = false) {
         _uiState.update { current ->
             val next = if (current.trackedNoradId == noradId) null else noradId
-            current.copy(trackedNoradId = next)
+            current.copy(
+                trackedNoradId = next,
+                selectedNoradId = if (next != null && dismissDetailOnStart) null else current.selectedNoradId
+            )
         }
     }
 
@@ -155,7 +163,7 @@ class SatelliteTrackerViewModel(
         val liveIss = latestIssPosition
         val propagated = elements.map { element ->
             val base = OrbitalPropagator.propagate(element, now)
-            if (element.noradId == 25544 && liveIss != null && now - (liveIss.timestamp * 1000L) < 120_000L) {
+            if (element.noradId == 25544 && liveIss != null && kotlin.math.abs(now - (liveIss.timestamp * 1000L)) <= (issUpdateIntervalMs + 15_000L)) {
                 val latRad = Math.toRadians(liveIss.latitude)
                 val lonRad = Math.toRadians(liveIss.longitude)
                 val visR = OrbitalPropagator.visualRadius(liveIss.altitude)

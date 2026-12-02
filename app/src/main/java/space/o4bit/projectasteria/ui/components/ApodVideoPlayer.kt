@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.view.View
@@ -18,9 +20,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,10 +27,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,14 +39,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -84,8 +85,29 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import space.o4bit.projectasteria.utils.VideoEmbedUtils
+
+internal fun restoreActivityOrientation(activity: Activity?) {
+    activity ?: return
+    val isPhone = activity.resources.configuration.smallestScreenWidthDp < 600
+    activity.requestedOrientation = if (isPhone) {
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+}
+
+internal fun toggleActivityOrientation(activity: Activity?) {
+    activity ?: return
+    val orientation = activity.resources.configuration.orientation
+    activity.requestedOrientation = if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+}
 
 @Composable
 fun ApodVideoPlayer(
@@ -93,7 +115,8 @@ fun ApodVideoPlayer(
     modifier: Modifier = Modifier,
     aspectRatio: Float = 16f / 9f,
     showExternalButton: Boolean = true,
-    onToggleFullscreen: (() -> Unit)? = null
+    onToggleFullscreen: (() -> Unit)? = null,
+    showFullscreenButton: Boolean = true
 ) {
     val normalizedUrl = remember(videoUrl) { VideoEmbedUtils.normalizeUrl(videoUrl) }
     var reloadKey by remember(normalizedUrl) { mutableIntStateOf(0) }
@@ -116,6 +139,7 @@ fun ApodVideoPlayer(
                 onFallbackToWeb = { forceWebFallback = true },
                 showExternalButton = showExternalButton,
                 onToggleFullscreen = onToggleFullscreen,
+                showFullscreenButton = showFullscreenButton,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -125,6 +149,7 @@ fun ApodVideoPlayer(
                 onRetry = { reloadKey++ },
                 showExternalButton = showExternalButton,
                 onToggleFullscreen = onToggleFullscreen,
+                showFullscreenButton = showFullscreenButton,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -140,14 +165,17 @@ private fun ExoVideoPlayer(
     onFallbackToWeb: () -> Unit,
     showExternalButton: Boolean,
     onToggleFullscreen: (() -> Unit)? = null,
+    showFullscreenButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val lifecycleOwner = LocalLifecycleOwner.current
     var isBuffering by remember(videoUrl, reloadKey) { mutableStateOf(true) }
     var hasError by remember(videoUrl, reloadKey) { mutableStateOf(false) }
     var errorMessage by remember(videoUrl, reloadKey) { mutableStateOf<String?>(null) }
     var isExoFullscreen by remember { mutableStateOf(false) }
+    var isZoomFilled by remember { mutableStateOf(false) }
 
     val exoPlayer = remember(videoUrl, reloadKey) {
         try {
@@ -219,9 +247,34 @@ private fun ExoVideoPlayer(
             onDismissRequest = { isExoFullscreen = false },
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
-                dismissOnBackPress = true
+                dismissOnBackPress = true,
+                decorFitsSystemWindows = false
             )
         ) {
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            DisposableEffect(dialogWindow, activity) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                dialogWindow?.let { win ->
+                    WindowCompat.setDecorFitsSystemWindows(win, false)
+                    val controller = WindowCompat.getInsetsController(win, win.decorView)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                activity?.window?.let { win ->
+                    val controller = WindowCompat.getInsetsController(win, win.decorView)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                onDispose {
+                    restoreActivityOrientation(activity)
+                    dialogWindow?.let { win ->
+                        WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                    }
+                    activity?.window?.let { win ->
+                        WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -238,31 +291,77 @@ private fun ExoVideoPlayer(
                             useController = true
                             controllerShowTimeoutMs = 3000
                             controllerAutoShow = true
+                            resizeMode = if (isZoomFilled) {
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            } else {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
                             player = exoPlayer
                             setFullscreenButtonClickListener {
                                 isExoFullscreen = false
                             }
                         }
                     },
+                    update = { playerView ->
+                        playerView.player = exoPlayer
+                        playerView.resizeMode = if (isZoomFilled) {
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        } else {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
-                FilledTonalIconButton(
-                    onClick = { isExoFullscreen = false },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.7f),
-                        contentColor = Color.White
-                    ),
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
-                        .padding(16.dp)
-                        .size(42.dp)
+                        .navigationBarsPadding()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Exit fullscreen",
-                        modifier = Modifier.size(22.dp)
-                    )
+                    FilledTonalIconButton(
+                        onClick = { isZoomFilled = !isZoomFilled },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AspectRatio,
+                            contentDescription = "Toggle Fit or Fill",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = { toggleActivityOrientation(activity) },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ScreenRotation,
+                            contentDescription = "Rotate screen",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = { isExoFullscreen = false },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Exit fullscreen",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
@@ -281,11 +380,13 @@ private fun ExoVideoPlayer(
                     controllerShowTimeoutMs = 3000
                     controllerAutoShow = true
                     player = exoPlayer
-                    setFullscreenButtonClickListener {
-                        if (onToggleFullscreen != null) {
-                            onToggleFullscreen()
-                        } else {
-                            isExoFullscreen = true
+                    if (showFullscreenButton || onToggleFullscreen != null) {
+                        setFullscreenButtonClickListener {
+                            if (onToggleFullscreen != null) {
+                                onToggleFullscreen()
+                            } else {
+                                isExoFullscreen = true
+                            }
                         }
                     }
                 }
@@ -302,9 +403,9 @@ private fun ExoVideoPlayer(
                 .padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (onToggleFullscreen != null) {
+            if ((showFullscreenButton || onToggleFullscreen != null) && !hasError) {
                 FilledTonalIconButton(
-                    onClick = onToggleFullscreen,
+                    onClick = onToggleFullscreen ?: { isExoFullscreen = true },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = Color.Black.copy(alpha = 0.6f),
                         contentColor = Color.White
@@ -337,10 +438,7 @@ private fun ExoVideoPlayer(
         }
 
         if (isBuffering && !hasError) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp)
-            )
+            AsteriaLoadingIndicator()
         }
 
         if (hasError) {
@@ -362,6 +460,7 @@ private fun WebEmbedPlayer(
     onRetry: () -> Unit,
     showExternalButton: Boolean,
     onToggleFullscreen: (() -> Unit)? = null,
+    showFullscreenButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -370,11 +469,13 @@ private fun WebEmbedPlayer(
     var hasError by remember(videoUrl, reloadKey) { mutableStateOf(false) }
     var errorMessage by remember(videoUrl, reloadKey) { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var inlineContainerRef by remember { mutableStateOf<FrameLayout?>(null) }
+    var isWebFullscreen by remember { mutableStateOf(false) }
 
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
     var customFullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
-    val hideCustomFullscreen = remember {
+    val hideCustomFullscreen = remember(activity) {
         {
             val decor = activity?.window?.decorView as? ViewGroup
             customFullscreenView?.let { v ->
@@ -383,6 +484,7 @@ private fun WebEmbedPlayer(
             customFullscreenCallback?.onCustomViewHidden()
             customFullscreenView = null
             customFullscreenCallback = null
+            restoreActivityOrientation(activity)
             activity?.window?.let { win ->
                 val controller = WindowCompat.getInsetsController(win, win.decorView)
                 controller.show(WindowInsetsCompat.Type.systemBars())
@@ -393,17 +495,23 @@ private fun WebEmbedPlayer(
     DisposableEffect(videoUrl, reloadKey) {
         onDispose {
             hideCustomFullscreen()
+            (webViewRef?.parent as? ViewGroup)?.removeView(webViewRef)
             webViewRef?.apply {
                 stopLoading()
                 loadUrl("about:blank")
                 destroy()
             }
             webViewRef = null
+            inlineContainerRef = null
         }
     }
 
-    BackHandler(enabled = customFullscreenView != null) {
-        hideCustomFullscreen()
+    BackHandler(enabled = customFullscreenView != null || isWebFullscreen) {
+        if (customFullscreenView != null) {
+            hideCustomFullscreen()
+        } else {
+            isWebFullscreen = false
+        }
     }
 
     val isYouTube = remember(videoUrl) {
@@ -416,11 +524,129 @@ private fun WebEmbedPlayer(
         VideoEmbedUtils.formatEmbedUrl(videoUrl)
     }
 
+    val attachWebView: (FrameLayout) -> Unit = { target ->
+        val wv = webViewRef
+        if (wv != null && wv.parent !== target) {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            target.addView(
+                wv,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+    }
+
+    if (isWebFullscreen && webViewRef != null) {
+        Dialog(
+            onDismissRequest = { isWebFullscreen = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            DisposableEffect(dialogWindow, activity) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                dialogWindow?.let { win ->
+                    WindowCompat.setDecorFitsSystemWindows(win, false)
+                    val controller = WindowCompat.getInsetsController(win, win.decorView)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                activity?.window?.let { win ->
+                    val controller = WindowCompat.getInsetsController(win, win.decorView)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                onDispose {
+                    restoreActivityOrientation(activity)
+                    dialogWindow?.let { win ->
+                        WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                    }
+                    activity?.window?.let { win ->
+                        WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                    }
+                    inlineContainerRef?.let { attachWebView(it) }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            setBackgroundColor(AndroidColor.BLACK)
+                            attachWebView(this)
+                        }
+                    },
+                    update = { container ->
+                        attachWebView(container)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalIconButton(
+                        onClick = { toggleActivityOrientation(activity) },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ScreenRotation,
+                            contentDescription = "Rotate screen",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = { isWebFullscreen = false },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.7f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Exit fullscreen",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
+                val container = FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(AndroidColor.BLACK)
+                }
+                inlineContainerRef = container
                 try {
-                    WebView(ctx).apply {
+                    val webView = WebView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -439,6 +665,11 @@ private fun WebEmbedPlayer(
                             cacheMode = WebSettings.LOAD_DEFAULT
                             javaScriptCanOpenWindowsAutomatically = true
                             setSupportMultipleWindows(false)
+                            if (!isYouTube && !isVimeo) {
+                                setSupportZoom(true)
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                            }
                         }
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -454,6 +685,7 @@ private fun WebEmbedPlayer(
                                 customFullscreenCallback = callback
                                 val decor = activity?.window?.decorView as? ViewGroup
                                 if (decor != null) {
+                                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
                                     view.layoutParams = FrameLayout.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -560,14 +792,19 @@ private fun WebEmbedPlayer(
                         }
                         webViewRef = this
                     }
+                    container.addView(webView)
                 } catch (t: Throwable) {
                     hasError = true
                     isBuffering = false
                     errorMessage = "WebView unavailable on this device"
-                    View(ctx)
+                }
+                container
+            },
+            update = { container ->
+                if (!isWebFullscreen) {
+                    attachWebView(container)
                 }
             },
-            update = {},
             modifier = Modifier.fillMaxSize()
         )
 
@@ -577,9 +814,9 @@ private fun WebEmbedPlayer(
                 .padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (onToggleFullscreen != null) {
+            if ((showFullscreenButton || onToggleFullscreen != null) && !hasError && customFullscreenView == null) {
                 FilledTonalIconButton(
-                    onClick = onToggleFullscreen,
+                    onClick = onToggleFullscreen ?: { isWebFullscreen = true },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = Color.Black.copy(alpha = 0.6f),
                         contentColor = Color.White
@@ -612,10 +849,7 @@ private fun WebEmbedPlayer(
         }
 
         if (isBuffering && !hasError) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp)
-            )
+            AsteriaLoadingIndicator()
         }
 
         if (hasError) {

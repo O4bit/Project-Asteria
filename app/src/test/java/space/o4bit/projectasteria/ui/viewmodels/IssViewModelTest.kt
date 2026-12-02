@@ -1,6 +1,7 @@
 package space.o4bit.projectasteria.ui.viewmodels
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -81,9 +82,9 @@ class IssViewModelTest {
         val collectJob = launch { viewModel.uiState.collect {} }
         advanceTimeBy(500)
         val state = viewModel.uiState.value
-        assertNotNull("Location should be populated", state.location)
-        assertEquals(position.latitude, state.location!!.latitude, 0.0001)
-        assertEquals(position.longitude, state.location!!.longitude, 0.0001)
+        val loc = requireNotNull(state.location) { "Location should be populated" }
+        assertEquals(position.latitude, loc.latitude, 0.0001)
+        assertEquals(position.longitude, loc.longitude, 0.0001)
         assertTrue("State should be live after success", state.isLive)
         assertNull("No error on success", state.errorMessage)
         collectJob.cancel()
@@ -112,7 +113,7 @@ class IssViewModelTest {
         val collectJob = launch { viewModel.uiState.collect {} }
         advanceTimeBy(500)
         assertTrue(viewModel.uiState.value.isLive)
-        advanceTimeBy(60500)
+        advanceTimeBy(IssUpdateInterval.FIVE_SEC.intervalMs + 500L)
         val stateAfterFailure = viewModel.uiState.value
         assertFalse(stateAfterFailure.isLive)
         assertNotNull("Previous location preserved on error", stateAfterFailure.location)
@@ -135,10 +136,10 @@ class IssViewModelTest {
         val stateAfterFirst = viewModel.uiState.value
         assertNotNull(stateAfterFirst.location)
         assertEquals(pos1.latitude, stateAfterFirst.location!!.latitude, 0.0001)
-        advanceTimeBy(60500)
+        advanceTimeBy(IssUpdateInterval.FIVE_SEC.intervalMs + 500L)
         val stateAfterSecond = viewModel.uiState.value
         assertEquals(pos1.latitude, stateAfterSecond.location!!.latitude, 0.0001)
-        advanceTimeBy(60500)
+        advanceTimeBy(IssUpdateInterval.FIVE_SEC.intervalMs + 500L)
         val stateAfterThird = viewModel.uiState.value
         assertEquals(pos3.latitude, stateAfterThird.location!!.latitude, 0.0001)
         collectJob.cancel()
@@ -155,6 +156,38 @@ class IssViewModelTest {
         viewModel.refresh()
         advanceTimeBy(500)
         assertTrue(viewModel.uiState.value.isLive)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun setUpdateInterval_updatesIntervalAndPollsAtNewCadence() = runTest {
+        val position = fakePosition()
+        coEvery { issRepository.getIssPosition() } returns position
+        viewModel = IssViewModel(issRepository)
+        val collectJob = launch { viewModel.uiState.collect {} }
+
+        viewModel.setUpdateInterval(IssUpdateInterval.TWO_SEC)
+        advanceTimeBy(500)
+        assertEquals(IssUpdateInterval.TWO_SEC, viewModel.uiState.value.updateInterval)
+
+        advanceTimeBy(IssUpdateInterval.TWO_SEC.intervalMs + 500L)
+        coVerify(atLeast = 2) { issRepository.getIssPosition() }
+        collectJob.cancel()
+    }
+
+    @Test
+    fun setActiveFalse_pausesPolling() = runTest {
+        val position = fakePosition()
+        coEvery { issRepository.getIssPosition() } returns position
+        viewModel = IssViewModel(issRepository)
+        val collectJob = launch { viewModel.uiState.collect {} }
+
+        advanceTimeBy(500)
+        coVerify(exactly = 1) { issRepository.getIssPosition() }
+
+        viewModel.setActive(false)
+        advanceTimeBy(20_000L)
+        coVerify(exactly = 1) { issRepository.getIssPosition() }
         collectJob.cancel()
     }
 }

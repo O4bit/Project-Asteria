@@ -6,8 +6,10 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -24,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import space.o4bit.projectasteria.data.local.NewsArticleEntity
 import space.o4bit.projectasteria.data.model.news.NewsContentType
+import space.o4bit.projectasteria.data.preferences.NewsPreferences
 import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -255,5 +258,116 @@ class SpaceNewsViewModelTest {
 
         assertTrue(viewModel.uiState.value.articles.isNotEmpty())
         assertEquals("Offline", viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun excludeSource_filtersFeedAndClearsSelectedSource() = runTest {
+        val prefs = FakeNewsPreferences()
+        val viewModel = SpaceNewsViewModel(repository, prefs)
+        advanceUntilIdle()
+
+        viewModel.selectSource("NASA")
+        advanceUntilIdle()
+        assertEquals("NASA", viewModel.uiState.value.selectedSource)
+
+        viewModel.toggleExcludeSource("NASA")
+        advanceUntilIdle()
+
+        assertTrue("NASA" in viewModel.uiState.value.excludedSources)
+        assertNull(viewModel.uiState.value.selectedSource)
+        assertEquals(1, viewModel.uiState.value.articles.size)
+        assertEquals("SpaceNews", viewModel.uiState.value.articles.first().newsSite)
+
+        viewModel.clearExcludedSources()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.excludedSources.isEmpty())
+        assertEquals(2, viewModel.uiState.value.articles.size)
+    }
+
+    @Test
+    fun toggleNotifySource_persistsAndTriggersCallback() = runTest {
+        val prefs = FakeNewsPreferences()
+        var callbackCount = 0
+        val viewModel = SpaceNewsViewModel(
+            repository = repository,
+            newsPreferences = prefs,
+            onNotifiedSourcesChanged = { callbackCount++ }
+        )
+        advanceUntilIdle()
+
+        val added = viewModel.toggleNotifySource("ESA")
+        advanceUntilIdle()
+        assertTrue(added)
+        assertTrue("ESA" in viewModel.uiState.value.notifiedSources)
+        assertEquals(1, callbackCount)
+
+        val removed = viewModel.toggleNotifySource("ESA")
+        advanceUntilIdle()
+        assertFalse(removed)
+        assertFalse("ESA" in viewModel.uiState.value.notifiedSources)
+        assertEquals(2, callbackCount)
+    }
+
+    private class FakeNewsPreferences : NewsPreferences {
+        private val _excludedSources = MutableStateFlow<Set<String>>(emptySet())
+        private val _notifiedSources = MutableStateFlow<Set<String>>(emptySet())
+        private val _selectedSource = MutableStateFlow<String?>(null)
+        private val _lastNotifiedArticleIds = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+        override val excludedSources: Flow<Set<String>> = _excludedSources
+        override val notifiedSources: Flow<Set<String>> = _notifiedSources
+        override val selectedSource: Flow<String?> = _selectedSource
+        override val lastNotifiedArticleIds: Flow<Map<String, Int>> = _lastNotifiedArticleIds
+
+        override suspend fun toggleExcludedSource(source: String) {
+            val clean = source.trim()
+            if (clean.isEmpty()) return
+            _excludedSources.update { current ->
+                val existing = current.firstOrNull { it.equals(clean, ignoreCase = true) }
+                if (existing != null) {
+                    current - existing
+                } else {
+                    if (_selectedSource.value?.equals(clean, ignoreCase = true) == true) {
+                        _selectedSource.value = null
+                    }
+                    current + clean
+                }
+            }
+        }
+
+        override suspend fun setExcludedSources(sources: Set<String>) {
+            val clean = sources.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            _excludedSources.value = clean
+            val selected = _selectedSource.value
+            if (selected != null && clean.any { it.equals(selected, ignoreCase = true) }) {
+                _selectedSource.value = null
+            }
+        }
+
+        override suspend fun clearExcludedSources() {
+            _excludedSources.value = emptySet()
+        }
+
+        override suspend fun toggleNotifiedSource(source: String) {
+            val clean = source.trim()
+            if (clean.isEmpty()) return
+            _notifiedSources.update { current ->
+                val existing = current.firstOrNull { it.equals(clean, ignoreCase = true) }
+                if (existing != null) current - existing else current + clean
+            }
+        }
+
+        override suspend fun clearNotifiedSources() {
+            _notifiedSources.value = emptySet()
+        }
+
+        override suspend fun setSelectedSource(source: String?) {
+            _selectedSource.value = source?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        override suspend fun updateLastNotifiedArticleId(source: String, articleId: Int) {
+            _lastNotifiedArticleIds.update { it + (source.trim() to articleId) }
+        }
     }
 }

@@ -1,18 +1,26 @@
 package space.o4bit.projectasteria.ui.navigation
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,15 +39,31 @@ import space.o4bit.projectasteria.ui.components.ExplanationDetailScreen
 import space.o4bit.projectasteria.ui.components.FullscreenImageViewer
 import space.o4bit.projectasteria.ui.components.HistoryScreen
 import space.o4bit.projectasteria.ui.components.LaunchDetailScreen
+import space.o4bit.projectasteria.ui.components.LocalSettingsReturnNonce
 import space.o4bit.projectasteria.ui.components.NewsDetailScreen
 import space.o4bit.projectasteria.ui.components.OssLicensesScreen
 import space.o4bit.projectasteria.ui.components.SettingsScreen
+import space.o4bit.projectasteria.ui.components.SettingsSection
+import space.o4bit.projectasteria.ui.components.SettingsSectionScreen
 import space.o4bit.projectasteria.ui.components.SpaceNewsScreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-private const val SLIDE_MS = 350
-private const val FADE_MS  = 300
+private const val SLIDE_MS = 320
+private const val FADE_MS  = 240
+private const val PAGE_TRANSITION_MS = 300
+private const val PAGE_HANDOFF_MS = 90
+
+private fun pageEnter(fromScale: Float, motionEnabled: Boolean): EnterTransition =
+    if (!motionEnabled) EnterTransition.None else
+        scaleIn(tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing), initialScale = fromScale) +
+            fadeIn(tween(PAGE_TRANSITION_MS - PAGE_HANDOFF_MS, PAGE_HANDOFF_MS, LinearOutSlowInEasing))
+
+private fun pageExit(toScale: Float, fadeDurationMs: Int, motionEnabled: Boolean): ExitTransition =
+    if (!motionEnabled) ExitTransition.None else
+        scaleOut(tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing), targetScale = toScale) +
+            fadeOut(tween(fadeDurationMs, easing = FastOutLinearInEasing))
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AsteriaNavGraph(
@@ -63,27 +87,28 @@ fun AsteriaNavGraph(
     }
     val slideMs = if (animationsDisabled) 0 else SLIDE_MS
     val fadeMs = if (animationsDisabled) 0 else FADE_MS
+    val settingsReturnNonce = LocalSettingsReturnNonce.current
+    var previousRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(navController) {
+        navController.currentBackStackEntryFlow.collect { entry ->
+            val currentRoute = entry.destination.route
+            if (previousRoute == "settings" && currentRoute == "main") {
+                settingsReturnNonce.intValue++
+            }
+            previousRoute = currentRoute
+        }
+    }
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
             NavHost(
                 navController = navController,
                 startDestination = "main",
-                enterTransition = {
-                    fadeIn(tween(fadeMs)) +
-                        slideInHorizontally(tween(slideMs)) { (it * 0.1f).toInt() }
-                },
-                exitTransition = {
-                    fadeOut(tween(fadeMs)) +
-                        slideOutHorizontally(tween(slideMs)) { -(it * 0.1f).toInt() }
-                },
-                popEnterTransition = {
-                    fadeIn(tween(fadeMs)) +
-                        slideInHorizontally(tween(slideMs)) { -(it * 0.1f).toInt() }
-                },
-                popExitTransition = {
-                    fadeOut(tween(fadeMs)) +
-                        slideOutHorizontally(tween(slideMs)) { (it * 0.1f).toInt() }
-                }
+                enterTransition = { pageEnter(0.8f, !animationsDisabled) },
+                exitTransition = { pageExit(1.1f, PAGE_HANDOFF_MS, !animationsDisabled) },
+                popEnterTransition = { pageEnter(1.1f, !animationsDisabled) },
+                popExitTransition = { pageExit(0.8f, PAGE_HANDOFF_MS, !animationsDisabled) },
+                predictivePopEnterTransition = { pageEnter(1.1f, !animationsDisabled) },
+                predictivePopExitTransition = { pageExit(0.9f, PAGE_TRANSITION_MS, !animationsDisabled) }
             ) {
                 composable("main") {
                     CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
@@ -94,8 +119,27 @@ fun AsteriaNavGraph(
                     CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                         SettingsScreen(
                             onNavigateBack = { navController.popBackStack() },
+                            onOpenSection = { navController.navigate("settings/${it.name}") }
+                        )
+                    }
+                }
+                composable(
+                    route = "settings/{section}",
+                    arguments = listOf(navArgument("section") { type = NavType.StringType })
+                ) { entry ->
+                    val section = SettingsSection.entries.firstOrNull {
+                        it.name == entry.arguments?.getString("section")
+                    } ?: return@composable
+                    CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                        SettingsSectionScreen(
+                            section = section,
+                            onNavigateBack = { navController.popBackStack() },
                             onShowLicenses = { navController.navigate("licenses") },
-                            onRequestNotificationPermission = onRequestNotificationPermission
+                            onRequestNotificationPermission = onRequestNotificationPermission,
+                            newsRepository = spaceNewsRepository,
+                            onOpenNewsArticle = { cacheKey ->
+                                navController.navigate("news_detail/${Uri.encode(cacheKey)}")
+                            }
                         )
                     }
                 }
@@ -134,13 +178,19 @@ fun AsteriaNavGraph(
                         navDeepLink { uriPattern = "asteria://image" }
                     ),
                     enterTransition = {
-                        fadeIn(tween(FADE_MS)) +
-                            slideInVertically(tween(SLIDE_MS)) { (it * 0.25f).toInt() }
+                        fadeIn(tween(fadeMs, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(slideMs, easing = FastOutSlowInEasing)) { (it * 0.18f).toInt() } +
+                            scaleIn(tween(slideMs, easing = FastOutSlowInEasing), initialScale = 0.94f)
                     },
-                    exitTransition = { fadeOut(tween(FADE_MS)) },
+                    exitTransition = { fadeOut(tween(fadeMs, easing = FastOutSlowInEasing)) },
+                    popEnterTransition = {
+                        fadeIn(tween(fadeMs, easing = FastOutSlowInEasing)) +
+                            scaleIn(tween(slideMs, easing = FastOutSlowInEasing), initialScale = 0.97f)
+                    },
                     popExitTransition = {
-                        fadeOut(tween(FADE_MS)) +
-                            slideOutVertically(tween(SLIDE_MS)) { (it * 0.25f).toInt() }
+                        fadeOut(tween(fadeMs, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(slideMs, easing = FastOutSlowInEasing)) { (it * 0.22f).toInt() } +
+                            scaleOut(tween(slideMs, easing = FastOutSlowInEasing), targetScale = 0.94f)
                     }
                 ) { backStackEntry ->
                     val date = backStackEntry.arguments?.getString("date")
@@ -166,13 +216,19 @@ fun AsteriaNavGraph(
                     route = "explanation/{date}",
                     arguments = listOf(navArgument("date") { type = NavType.StringType }),
                     enterTransition = {
-                        fadeIn(tween(FADE_MS)) +
-                            slideInVertically(tween(SLIDE_MS)) { (it * 0.25f).toInt() }
+                        fadeIn(tween(fadeMs, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(slideMs, easing = FastOutSlowInEasing)) { (it * 0.18f).toInt() } +
+                            scaleIn(tween(slideMs, easing = FastOutSlowInEasing), initialScale = 0.94f)
                     },
-                    exitTransition = { fadeOut(tween(FADE_MS)) },
+                    exitTransition = { fadeOut(tween(fadeMs, easing = FastOutSlowInEasing)) },
+                    popEnterTransition = {
+                        fadeIn(tween(fadeMs, easing = FastOutSlowInEasing)) +
+                            scaleIn(tween(slideMs, easing = FastOutSlowInEasing), initialScale = 0.97f)
+                    },
                     popExitTransition = {
-                        fadeOut(tween(FADE_MS)) +
-                            slideOutVertically(tween(SLIDE_MS)) { (it * 0.25f).toInt() }
+                        fadeOut(tween(fadeMs, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(slideMs, easing = FastOutSlowInEasing)) { (it * 0.22f).toInt() } +
+                            scaleOut(tween(slideMs, easing = FastOutSlowInEasing), targetScale = 0.94f)
                     }
                 ) { backStackEntry ->
                     val date = backStackEntry.arguments?.getString("date") ?: return@composable
@@ -248,6 +304,7 @@ fun AsteriaNavGraph(
                             SpaceNewsScreen(
                                 repository = repo,
                                 onBackClick = { navController.popBackStack() },
+                                onRequestNotificationPermission = onRequestNotificationPermission,
                                 onArticleClick = { cacheKey ->
                                     navController.navigate("news_detail/${Uri.encode(cacheKey)}")
                                 }

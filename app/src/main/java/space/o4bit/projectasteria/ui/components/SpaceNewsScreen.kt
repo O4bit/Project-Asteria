@@ -1,5 +1,7 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,12 +11,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,8 +32,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
@@ -39,21 +39,18 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -67,32 +64,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import space.o4bit.projectasteria.AsteriaApplication
 import space.o4bit.projectasteria.analytics.AnalyticsEvents
 import space.o4bit.projectasteria.analytics.AnalyticsParams
 import space.o4bit.projectasteria.analytics.LocalAnalyticsTracker
 import space.o4bit.projectasteria.data.local.NewsArticleEntity
 import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
+import space.o4bit.projectasteria.data.worker.NewsSourceNotificationWorker
 import space.o4bit.projectasteria.ui.viewmodels.SpaceNewsTab
+import space.o4bit.projectasteria.ui.viewmodels.SpaceNewsUiState
 import space.o4bit.projectasteria.ui.viewmodels.SpaceNewsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpaceNewsScreen(
     repository: SpaceNewsRepository,
-    onBackClick: () -> Unit,
+    onBackClick: (() -> Unit)? = null,
+    onSettingsClick: (() -> Unit)? = null,
+    onRequestNotificationPermission: () -> Unit = {},
     onArticleClick: (String) -> Unit
 ) {
     val analytics = LocalAnalyticsTracker.current
-    val viewModel: SpaceNewsViewModel = viewModel(
-        factory = SpaceNewsViewModel.Factory(repository)
-    )
+    val viewModel = spaceNewsViewModel(repository)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSourcesDialog by rememberSaveable { mutableStateOf(false) }
+    var previewImageArticle by remember { mutableStateOf<NewsArticleEntity?>(null) }
+
+    val previewTarget = previewImageArticle
+    val previewImageUrl = previewTarget?.imageUrl?.takeIf { it.isNotBlank() }
+    if (previewTarget != null && previewImageUrl != null) {
+        FullscreenImageDialog(
+            imageUrl = previewImageUrl,
+            title = previewTarget.title,
+            subtitle = previewTarget.newsSite.takeIf { it.isNotBlank() },
+            onDismiss = { previewImageArticle = null }
+        )
+    }
 
     val configuration = LocalConfiguration.current
     val isTablet = configuration.smallestScreenWidthDp >= 600
@@ -128,21 +141,15 @@ fun SpaceNewsScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets.statusBars,
         topBar = {
-            TopAppBar(
+            AsteriaHeader(
                 title = {
-                    Text(
-                        text = "Space News",
-                        fontWeight = FontWeight.Bold
-                    )
+                    AsteriaTopBarTitle(text = stringResource(R.string.ui_space_news))
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
+                    if (onBackClick != null) {
+                        AsteriaBackButton(onClick = onBackClick)
                     }
                 },
                 actions = {
@@ -154,11 +161,10 @@ fun SpaceNewsScreen(
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
+                    if (onSettingsClick != null) {
+                        AsteriaSettingsIconButton(onClick = onSettingsClick)
+                    }
+                }
             )
         }
     ) { innerPadding ->
@@ -169,93 +175,102 @@ fun SpaceNewsScreen(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
         ) {
+            val hasSourceModifiers = uiState.selectedSource != null ||
+                uiState.excludedSources.isNotEmpty() ||
+                uiState.notifiedSources.isNotEmpty()
+            val showSourcesButton = uiState.availableSources.isNotEmpty() ||
+                uiState.postsBySource.isNotEmpty() ||
+                hasSourceModifiers
+
             AsteriaSearchBar(
                 value = uiState.searchQuery,
                 onValueChange = { viewModel.updateSearchQuery(it) },
                 placeholder = "Search space news...",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(
-                    items = SpaceNewsTab.entries,
-                    key = { it.name },
-                    contentType = { "category_chip" }
-                ) { tab ->
-                    FilterChip(
-                        selected = uiState.selectedTab == tab,
-                        onClick = {
-                            analytics.logEvent(
-                                AnalyticsEvents.NEWS_CATEGORY_CHANGED,
-                                mapOf(AnalyticsParams.CONTENT_TYPE to tab.name.lowercase())
-                            )
-                            viewModel.selectTab(tab)
-                        },
-                        label = { Text(tab.label) }
-                    )
-                }
-            }
-
-            if (uiState.availableSources.isNotEmpty() || uiState.postsBySource.isNotEmpty() || uiState.selectedSource != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = uiState.selectedSource != null,
-                        onClick = { showSourcesDialog = true },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.FilterList,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = uiState.selectedSource ?: "All Sources",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    )
-                    if (uiState.selectedSource != null) {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                analytics.logEvent(
-                                    AnalyticsEvents.NEWS_SOURCE_FILTERED,
-                                    mapOf(AnalyticsParams.NEWS_SITE to "all")
-                                )
-                                viewModel.selectSource(null)
-                            },
-                            label = { Text("Clear") },
-                            trailingIcon = {
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                trailingContent = if (showSourcesButton) {
+                    {
+                        IconButton(onClick = { showSourcesDialog = true }) {
+                            if (hasSourceModifiers) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FilterList,
+                                        contentDescription = "Manage news sources",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            } else {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear source filter",
-                                    modifier = Modifier.size(16.dp)
+                                    imageVector = Icons.Outlined.FilterList,
+                                    contentDescription = "Manage news sources"
                                 )
                             }
-                        )
-                    } else if (uiState.availableSources.isNotEmpty()) {
-                        Text(
-                            text = "${uiState.availableSources.size} sources",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        }
+                    }
+                } else null
+            )
+
+            AsteriaSegmentedBar(
+                options = SpaceNewsTab.entries.map { it.label },
+                selectedIndex = SpaceNewsTab.entries.indexOf(uiState.selectedTab).coerceAtLeast(0),
+                onSelect = { index ->
+                    val tab = SpaceNewsTab.entries[index]
+                    analytics.logEvent(
+                        AnalyticsEvents.NEWS_CATEGORY_CHANGED,
+                        mapOf(AnalyticsParams.CONTENT_TYPE to tab.name.lowercase())
+                    )
+                    viewModel.selectTab(tab)
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
+            if (hasSourceModifiers) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (uiState.selectedSource != null) {
+                        item(key = "selected_source") {
+                            AsteriaFilterChip(
+                                selected = true,
+                                onClick = { showSourcesDialog = true },
+                                label = uiState.selectedSource ?: "",
+                                leadingIcon = Icons.Outlined.FilterList,
+                                trailingIcon = Icons.Default.Close,
+                                onTrailingIconClick = {
+                                    analytics.logEvent(
+                                        AnalyticsEvents.NEWS_SOURCE_FILTERED,
+                                        mapOf(AnalyticsParams.NEWS_SITE to "all")
+                                    )
+                                    viewModel.selectSource(null)
+                                }
+                            )
+                        }
+                    }
+                    if (uiState.excludedSources.isNotEmpty()) {
+                        item(key = "hidden_sources") {
+                            AsteriaFilterChip(
+                                selected = false,
+                                onClick = { showSourcesDialog = true },
+                                label = "${uiState.excludedSources.size} hidden"
+                            )
+                        }
+                    }
+                    if (uiState.notifiedSources.isNotEmpty()) {
+                        item(key = "notified_sources") {
+                            AsteriaFilterChip(
+                                selected = true,
+                                onClick = { showSourcesDialog = true },
+                                label = "${uiState.notifiedSources.size} alert${if (uiState.notifiedSources.size == 1) "" else "s"}"
+                            )
+                        }
                     }
                 }
             }
@@ -291,7 +306,7 @@ fun SpaceNewsScreen(
                 }
             }
 
-            PullToRefreshBox(
+            AsteriaPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = { viewModel.refresh() },
                 modifier = Modifier.fillMaxSize()
@@ -302,7 +317,9 @@ fun SpaceNewsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator()
+                            AsteriaLoadingIndicator(
+                                label = "Receiving space dispatches..."
+                            )
                         }
                     }
                     uiState.articles.isEmpty() -> {
@@ -344,12 +361,11 @@ fun SpaceNewsScreen(
                         LazyVerticalGrid(
                             state = gridState,
                             columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .navigationBarsPadding()
                         ) {
                             val showHero = uiState.searchQuery.isBlank() && uiState.selectedSource == null && uiState.selectedTab != SpaceNewsTab.SAVED
                             itemsIndexed(
@@ -385,12 +401,14 @@ fun SpaceNewsScreen(
                                     HeroNewsCard(
                                         article = article,
                                         onClick = onOpen,
+                                        onImageClick = { previewImageArticle = article },
                                         onBookmarkToggle = onToggleBookmark
                                     )
                                 } else {
                                     CompactNewsCard(
                                         article = article,
                                         onClick = onOpen,
+                                        onImageClick = { previewImageArticle = article },
                                         onBookmarkToggle = onToggleBookmark
                                     )
                                 }
@@ -412,11 +430,10 @@ fun SpaceNewsScreen(
                     else -> {
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .navigationBarsPadding()
                         ) {
                             val showHero = uiState.searchQuery.isBlank() && uiState.selectedSource == null && uiState.selectedTab != SpaceNewsTab.SAVED
                             itemsIndexed(
@@ -449,12 +466,14 @@ fun SpaceNewsScreen(
                                     HeroNewsCard(
                                         article = article,
                                         onClick = onOpen,
+                                        onImageClick = { previewImageArticle = article },
                                         onBookmarkToggle = onToggleBookmark
                                     )
                                 } else {
                                     CompactNewsCard(
                                         article = article,
                                         onClick = onOpen,
+                                        onImageClick = { previewImageArticle = article },
                                         onBookmarkToggle = onToggleBookmark
                                     )
                                 }
@@ -475,51 +494,94 @@ fun SpaceNewsScreen(
     }
 
     if (showSourcesDialog) {
-        NewsSourcesDialog(
-            availableSources = uiState.availableSources,
-            postsBySource = uiState.postsBySource,
-            selectedSource = uiState.selectedSource,
-            selectedTabLabel = uiState.selectedTab.label,
-            isSavedTab = uiState.selectedTab == SpaceNewsTab.SAVED,
-            loadingSources = uiState.loadingSources,
-            attemptedSources = uiState.attemptedSources,
-            sourceLoadErrors = uiState.sourceLoadErrors,
-            onSelectSource = { source ->
-                analytics.logEvent(
-                    AnalyticsEvents.NEWS_SOURCE_FILTERED,
-                    mapOf(AnalyticsParams.NEWS_SITE to (source ?: "all"))
-                )
-                viewModel.selectSource(source)
-            },
-            onPrefetchSources = { sources ->
-                viewModel.prefetchSources(sources)
-            },
-            onExpandSource = { source ->
-                viewModel.loadPostsForSource(source, forceRefresh = true)
-            },
-            onArticleClick = { article ->
-                analytics.logEvent(
-                    AnalyticsEvents.NEWS_ARTICLE_OPENED,
-                    mapOf(
-                        AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
-                        AnalyticsParams.CONTENT_TYPE to article.contentType,
-                        AnalyticsParams.NEWS_SITE to article.newsSite,
-                        AnalyticsParams.SOURCE to "sources_popup"
-                    )
-                )
-                viewModel.cacheArticle(article)
-                showSourcesDialog = false
-                onArticleClick(article.cacheKey)
-            },
+        SpaceNewsSourcesDialog(
+            viewModel = viewModel,
+            uiState = uiState,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onArticleClick = onArticleClick,
             onDismiss = { showSourcesDialog = false }
         )
     }
 }
 
 @Composable
+internal fun spaceNewsViewModel(repository: SpaceNewsRepository): SpaceNewsViewModel {
+    val application = LocalContext.current.applicationContext as AsteriaApplication
+    return viewModel(
+        factory = SpaceNewsViewModel.Factory(
+            repository = repository,
+            newsPreferences = application.newsPreferences,
+            onNotifiedSourcesChanged = { NewsSourceNotificationWorker.syncSchedule(application) }
+        )
+    )
+}
+
+@Composable
+internal fun SpaceNewsSourcesDialog(
+    viewModel: SpaceNewsViewModel,
+    uiState: SpaceNewsUiState,
+    onRequestNotificationPermission: () -> Unit,
+    onArticleClick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val analytics = LocalAnalyticsTracker.current
+    NewsSourcesDialog(
+        availableSources = uiState.availableSources,
+        postsBySource = uiState.postsBySource,
+        selectedSource = uiState.selectedSource,
+        excludedSources = uiState.excludedSources,
+        notifiedSources = uiState.notifiedSources,
+        selectedTabLabel = uiState.selectedTab.label,
+        isSavedTab = uiState.selectedTab == SpaceNewsTab.SAVED,
+        loadingSources = uiState.loadingSources,
+        attemptedSources = uiState.attemptedSources,
+        sourceLoadErrors = uiState.sourceLoadErrors,
+        onSelectSource = { source ->
+            analytics.logEvent(
+                AnalyticsEvents.NEWS_SOURCE_FILTERED,
+                mapOf(AnalyticsParams.NEWS_SITE to (source ?: "all"))
+            )
+            viewModel.selectSource(source)
+        },
+        onToggleExcludeSource = { source ->
+            viewModel.toggleExcludeSource(source)
+        },
+        onToggleNotifySource = { source ->
+            if (viewModel.toggleNotifySource(source)) {
+                onRequestNotificationPermission()
+            }
+        },
+        onClearExcludedSources = {
+            viewModel.clearExcludedSources()
+        },
+        onPrefetchSources = { sources ->
+            viewModel.prefetchSources(sources)
+        },
+        onExpandSource = { source ->
+            viewModel.loadPostsForSource(source, forceRefresh = true)
+        },
+        onArticleClick = { article ->
+            analytics.logEvent(
+                AnalyticsEvents.NEWS_ARTICLE_OPENED,
+                mapOf(
+                    AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
+                    AnalyticsParams.CONTENT_TYPE to article.contentType,
+                    AnalyticsParams.NEWS_SITE to article.newsSite,
+                    AnalyticsParams.SOURCE to "sources_popup"
+                )
+            )
+            viewModel.cacheArticle(article)
+            onArticleClick(article.cacheKey)
+        },
+        onDismiss = onDismiss
+    )
+}
+
+@Composable
 private fun HeroNewsCard(
     article: NewsArticleEntity,
     onClick: () -> Unit,
+    onImageClick: () -> Unit,
     onBookmarkToggle: () -> Unit
 ) {
     val relTime = remember(article.publishedAtMillis, article.publishedAt) {
@@ -530,18 +592,20 @@ private fun HeroNewsCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-        ),
+        colors = asteriaCardColors(featured = true),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column {
             NewsArticleImage(
                 imageUrl = article.imageUrl,
                 contentDescription = article.title,
+                onClick = onImageClick,
+                showExpandBadge = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(start = 12.dp, top = 12.dp, end = 12.dp)
                     .height(190.dp)
+                    .clip(RoundedCornerShape(16.dp))
             )
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -633,6 +697,7 @@ private fun HeroNewsCard(
 private fun CompactNewsCard(
     article: NewsArticleEntity,
     onClick: () -> Unit,
+    onImageClick: () -> Unit,
     onBookmarkToggle: () -> Unit
 ) {
     val relTime = remember(article.publishedAtMillis, article.publishedAt) {
@@ -643,9 +708,7 @@ private fun CompactNewsCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
-        ),
+        colors = asteriaCardColors(),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Row(
@@ -658,6 +721,7 @@ private fun CompactNewsCard(
             NewsArticleImage(
                 imageUrl = article.imageUrl,
                 contentDescription = article.title,
+                onClick = onImageClick,
                 modifier = Modifier
                     .size(88.dp)
                     .clip(RoundedCornerShape(14.dp))
@@ -744,7 +808,7 @@ private fun NewsPaginationFooter(
         contentAlignment = Alignment.Center
     ) {
         if (isLoadingMore) {
-            CircularProgressIndicator(modifier = Modifier.size(26.dp))
+            AsteriaLoadingIndicator(size = 32.dp, contained = false)
         } else {
             FilledTonalButton(onClick = onLoadMoreClick) {
                 Text("Load more")

@@ -1,14 +1,10 @@
 package space.o4bit.projectasteria.ui.components
 
+import androidx.compose.ui.res.stringResource
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,14 +14,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,17 +42,13 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,32 +57,31 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import space.o4bit.projectasteria.AsteriaApplication
 import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.analytics.AnalyticsEvents
@@ -101,15 +95,18 @@ import space.o4bit.projectasteria.ui.viewmodels.IssViewModel
 import space.o4bit.projectasteria.ui.viewmodels.SatelliteTrackerUiState
 import space.o4bit.projectasteria.ui.viewmodels.SatelliteTrackerViewModel
 import space.o4bit.projectasteria.widget.IssAppWidgetProvider
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IssScreen(
+internal fun IssScreen(
     viewModel: IssViewModel = viewModel(),
     satelliteRepository: SatelliteRepository? = null,
+    cameraMemory: EarthCameraMemory,
     onSettingsClick: () -> Unit = {},
-    isActive: Boolean = true
+    isActive: Boolean = true,
+    isPagerScrolling: Boolean = false
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as AsteriaApplication
@@ -124,9 +121,24 @@ fun IssScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val trackerState by trackerViewModel.uiState.collectAsStateWithLifecycle()
     var showSatellitePicker by rememberSaveable { mutableStateOf(false) }
+    val globeScrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    fun toggleGlobeTracking(noradId: Int, dismissDetailOnStart: Boolean = false) {
+        val startsTracking = trackerViewModel.uiState.value.trackedNoradId != noradId
+        trackerViewModel.toggleTracking(noradId, dismissDetailOnStart)
+        if (startsTracking && globeScrollState.value > 0) {
+            scope.launch { globeScrollState.animateScrollTo(0) }
+        }
+    }
 
     LaunchedEffect(isActive) {
+        viewModel.setActive(isActive)
         trackerViewModel.setActive(isActive)
+    }
+
+    LaunchedEffect(state.updateInterval) {
+        trackerViewModel.setIssUpdateIntervalMs(state.updateInterval.intervalMs)
     }
 
     LaunchedEffect(state.location) {
@@ -148,7 +160,7 @@ fun IssScreen(
                         AnalyticsParams.ENABLED to !isTracked
                     )
                 )
-                trackerViewModel.toggleTracking(selectedSatellite.noradId)
+                toggleGlobeTracking(selectedSatellite.noradId, dismissDetailOnStart = true)
             },
             onDismiss = { trackerViewModel.dismissDetail() }
         )
@@ -167,7 +179,6 @@ fun IssScreen(
                         AnalyticsParams.SATELLITE_CATEGORY to sat.category.id
                     )
                 )
-                trackerViewModel.focusSatellite(sat.noradId)
                 trackerViewModel.selectSatellite(sat.noradId)
                 showSatellitePicker = false
             },
@@ -177,24 +188,10 @@ fun IssScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.statusBars,
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Satellites",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (state.isLive || trackerState.visibleSatellites.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
-                            LivePulsingBadge(isActive = isActive)
-                        }
-                    }
-                },
+            AsteriaHeader(
+                title = { AsteriaTopBarTitle(text = stringResource(R.string.ui_tab_satellites)) },
                 actions = {
                     val currentInterval by viewModel.updateInterval.collectAsStateWithLifecycle()
                     var showIntervalMenu by remember { mutableStateOf(false) }
@@ -207,7 +204,7 @@ fun IssScreen(
                             onDismissRequest = { showIntervalMenu = false }
                         ) {
                             Text(
-                                text = "Update Interval",
+                                text = "ISS Update Interval",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -264,18 +261,12 @@ fun IssScreen(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh satellites")
                     }
-                    IconButton(onClick = onSettingsClick) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                    AsteriaSettingsIconButton(onClick = onSettingsClick)
+                }
             )
         }
     ) { innerPadding ->
-        PullToRefreshBox(
+        AsteriaPullToRefreshBox(
             isRefreshing = trackerState.isRefreshing,
             onRefresh = {
                 viewModel.refresh()
@@ -293,34 +284,28 @@ fun IssScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     item(key = "cat_all") {
-                        FilterChip(
+                        AsteriaFilterChip(
                             selected = trackerState.selectedCategory == null,
                             onClick = { trackerViewModel.selectCategory(null) },
-                            label = { Text("All (${trackerState.satellites.size})") }
+                            label = "All (${trackerState.satellites.size})"
                         )
                     }
                     items(
                         items = SatelliteCategory.entries,
                         key = { it.id }
                     ) { category ->
-                        FilterChip(
+                        AsteriaFilterChip(
                             selected = trackerState.selectedCategory == category,
                             onClick = { trackerViewModel.selectCategory(category) },
-                            label = { Text(category.label) }
+                            label = category.label
                         )
                     }
                     item(key = "browse_sats") {
-                        FilterChip(
+                        AsteriaFilterChip(
                             selected = false,
                             onClick = { showSatellitePicker = true },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text("Satellites (${trackerState.visibleSatellites.size})") }
+                            leadingIcon = Icons.Default.Search,
+                            label = "Satellites (${trackerState.visibleSatellites.size})"
                         )
                     }
                 }
@@ -331,11 +316,12 @@ fun IssScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = LocalFloatingNavBarHeight.current),
                             horizontalArrangement = Arrangement.spacedBy(24.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Earth3DGlobeView(
+                                cameraMemory = cameraMemory,
                                 satellites = trackerState.visibleSatellites,
                                 selectedNoradId = trackerState.selectedNoradId ?: trackerState.trackedNoradId,
                                 trackedNoradId = trackerState.trackedNoradId,
@@ -355,7 +341,7 @@ fun IssScreen(
                                 onResetCamera = {
                                     trackerViewModel.focusSatellite(trackerState.selectedNoradId ?: 25544)
                                 },
-                                isActive = isActive,
+                                isActive = isActive && !isPagerScrolling,
                                 modifier = Modifier
                                     .weight(1.25f)
                                     .fillMaxHeight()
@@ -371,7 +357,7 @@ fun IssScreen(
                                     trackerState = trackerState,
                                     onInspectClick = { trackerViewModel.selectSatellite(it.noradId) },
                                     onBrowseClick = { showSatellitePicker = true },
-                                    onTrackToggle = { trackerViewModel.toggleTracking(it.noradId) },
+                                    onTrackToggle = { toggleGlobeTracking(it.noradId) },
                                     onOpenInMaps = { openSatelliteInMaps(context, it) }
                                 )
                             }
@@ -380,12 +366,13 @@ fun IssScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(globeScrollState)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Earth3DGlobeView(
+                                cameraMemory = cameraMemory,
                                 satellites = trackerState.visibleSatellites,
                                 selectedNoradId = trackerState.selectedNoradId ?: trackerState.trackedNoradId,
                                 trackedNoradId = trackerState.trackedNoradId,
@@ -405,7 +392,7 @@ fun IssScreen(
                                 onResetCamera = {
                                     trackerViewModel.focusSatellite(trackerState.selectedNoradId ?: 25544)
                                 },
-                                isActive = isActive,
+                                isActive = isActive && !isPagerScrolling,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 600.dp)
@@ -420,10 +407,11 @@ fun IssScreen(
                                     trackerState = trackerState,
                                     onInspectClick = { trackerViewModel.selectSatellite(it.noradId) },
                                     onBrowseClick = { showSatellitePicker = true },
-                                    onTrackToggle = { trackerViewModel.toggleTracking(it.noradId) },
+                                    onTrackToggle = { toggleGlobeTracking(it.noradId) },
                                     onOpenInMaps = { openSatelliteInMaps(context, it) }
                                 )
                             }
+                            Spacer(modifier = Modifier.height(LocalFloatingNavBarHeight.current))
                         }
                     }
                 }
@@ -447,29 +435,38 @@ private fun TrackedSatellitePanel(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .clickable { onInspectClick(focused) },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    SatelliteThumbnail(
+                        imageUrl = focused.imageUrl,
+                        name = focused.name,
+                        category = focused.category,
+                        modifier = Modifier.size(48.dp)
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = focused.category.label.uppercase(Locale.US),
+                            text = "${focused.category.label} • ${focused.orbitRegime}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = focused.name,
@@ -480,21 +477,24 @@ private fun TrackedSatellitePanel(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    FilledTonalButton(onClick = { onInspectClick(focused) }) {
-                        Text("Inspect")
+                    FilledTonalButton(
+                        onClick = { onInspectClick(focused) },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("About")
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IssStatCard(
+                    IssStatCell(
                         label = "Altitude",
                         value = String.format(Locale.US, "%.0f km", focused.altitudeKm),
                         icon = Icons.Default.Terrain,
                         modifier = Modifier.weight(1f)
                     )
-                    IssStatCard(
+                    IssStatCell(
                         label = "Velocity",
                         value = String.format(Locale.US, "%.2f km/s", focused.velocityKms),
                         icon = Icons.Default.Speed,
@@ -503,15 +503,15 @@ private fun TrackedSatellitePanel(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IssStatCard(
+                    IssStatCell(
                         label = "Latitude",
                         value = String.format(Locale.US, "%.2f°", focused.latitude),
                         icon = Icons.Default.MyLocation,
                         modifier = Modifier.weight(1f)
                     )
-                    IssStatCard(
+                    IssStatCell(
                         label = "Longitude",
                         value = String.format(Locale.US, "%.2f°", focused.longitude),
                         icon = Icons.Default.Place,
@@ -520,37 +520,84 @@ private fun TrackedSatellitePanel(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isTracked) {
+                        FilledTonalButton(
+                            onClick = { onTrackToggle(focused) },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Locked", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onTrackToggle(focused) },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Track", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     OutlinedButton(
-                        onClick = { onTrackToggle(focused) },
+                        onClick = { onOpenInMaps(focused) },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (isTracked) "Camera Locked" else "Track on Globe")
+                        Text("Maps", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FilledTonalButton(
+                    OutlinedButton(
                         onClick = onBrowseClick,
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("All Satellites")
+                        Text("Browse", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                OutlinedButton(
-                    onClick = { onOpenInMaps(focused) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Place,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Open in Maps")
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun SatelliteThumbnail(
+    imageUrl: String?,
+    name: String,
+    category: SatelliteCategory,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (category == SatelliteCategory.STATIONS_AND_TELESCOPES) {
+                Icons.Default.SatelliteAlt
+            } else {
+                Icons.Default.Public
+            },
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        if (!imageUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
@@ -666,15 +713,11 @@ private fun SatellitePickerDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = if (sat.category == SatelliteCategory.STATIONS_AND_TELESCOPES) {
-                                            Icons.Default.SatelliteAlt
-                                        } else {
-                                            Icons.Default.Public
-                                        },
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
+                                    SatelliteThumbnail(
+                                        imageUrl = sat.imageUrl,
+                                        name = sat.name,
+                                        category = sat.category,
+                                        modifier = Modifier.size(44.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -703,27 +746,24 @@ private fun SatellitePickerDialog(
 }
 
 @Composable
-private fun IssStatCard(
+private fun IssStatCell(
     label: String,
     value: String,
     icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
-    ElevatedCard(
-        modifier = modifier.border(
-            0.5.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-            RoundedCornerShape(16.dp)
-        ),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -731,61 +771,21 @@ private fun IssStatCard(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun LivePulsingBadge(isActive: Boolean = true) {
-    val alphaState = if (isActive) {
-        val infiniteTransition = rememberInfiniteTransition(label = "liveBadge")
-        infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 0.15f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(700, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "liveDot"
-        )
-    } else {
-        null
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.error.copy(alpha = 0.5f),
-                RoundedCornerShape(50)
-            )
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier
-                .size(7.dp)
-                .graphicsLayer { alpha = alphaState?.value ?: 1f }
-        ) {}
-        Text(
-            text = "LIVE",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.error,
-            letterSpacing = 1.sp
-        )
     }
 }

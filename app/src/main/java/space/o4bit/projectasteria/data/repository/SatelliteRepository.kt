@@ -44,9 +44,12 @@ class SatelliteRepository(
                 val cat = SatelliteCatalog.categoryOverride(dto.noradCatId) ?: defaultCategory
                 SatelliteElementEntity.fromDto(dto, cat, now)
             }
-            val prioritized = mapped.sortedBy {
-                if (SatelliteCatalog.curatedNoradIds.contains(it.noradId)) 0 else 1
-            }.take(MAX_PER_GROUP)
+            val curatedMatches = mapped.filter { SatelliteCatalog.curatedNoradIds.contains(it.noradId) }
+            val prioritized = if (curatedMatches.isNotEmpty()) {
+                curatedMatches
+            } else {
+                mapped.take(MAX_PER_GROUP)
+            }
             prioritized.forEach { entity ->
                 val existing = collected[entity.noradId]
                 if (existing == null || entity.category == SatelliteCategory.STATIONS_AND_TELESCOPES.id) {
@@ -59,6 +62,7 @@ class SatelliteRepository(
             val capped = collected.values
                 .sortedBy { if (SatelliteCatalog.curatedNoradIds.contains(it.noradId)) 0 else 1 }
                 .take(MAX_TOTAL_SATELLITES)
+            dao.clearAll()
             dao.upsertAll(capped)
             return@withContext true
         }
@@ -66,7 +70,7 @@ class SatelliteRepository(
     }
 
     companion object {
-        private const val CACHE_TTL_MS = 3L * 60L * 60L * 1000L
+        private const val CACHE_TTL_MS = 2L * 60L * 60L * 1000L
         private const val MAX_PER_GROUP = 16
         private const val MAX_TOTAL_SATELLITES = 42
     }

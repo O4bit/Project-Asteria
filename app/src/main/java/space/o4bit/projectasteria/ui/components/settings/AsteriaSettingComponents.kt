@@ -2,16 +2,18 @@ package space.o4bit.projectasteria.ui.components.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +30,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,18 +63,35 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.launch
+import space.o4bit.projectasteria.ui.components.asteriaGlass
+
+val NavigationDockHeight = 60.dp
+val NavigationDockBottomMargin = 10.dp
+
+@Composable
+private fun Modifier.navigationGlass(shape: RoundedCornerShape, hazeState: HazeState?): Modifier =
+    shadow(elevation = 8.dp, shape = shape, clip = false)
+        .clip(shape)
+        .asteriaGlass(hazeState)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f), shape)
 
 @Composable
 fun ThemedIcon(
@@ -98,51 +121,19 @@ fun ForwardChevronIcon(
     )
 }
 
-@Composable
-fun ToggleSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled,
-        thumbContent = {
-            Icon(
-                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
-                contentDescription = null,
-                modifier = Modifier.size(SwitchDefaults.IconSize),
-                tint = if (checked) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                }
-            )
-        },
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.primaryContainer,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            uncheckedBorderColor = MaterialTheme.colorScheme.outline
-        )
-    )
-}
 
 @Composable
 fun AsteriaCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        color = colors.surfaceContainer.copy(alpha = 0.84f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -175,7 +166,16 @@ fun SettingsGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    SectionCard(modifier = modifier, content = content)
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerHigh.copy(alpha = 0.80f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.72f))
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
 }
 
 @Composable
@@ -425,17 +425,36 @@ fun SettingsSwitchItem(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true
 ) {
-    SettingsItem(
-        icon = icon,
+    BaseSettingsItem(
         title = title,
-        description = description,
-        enabled = enabled,
-        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
-        trailingContent = {
-            ToggleSwitch(
+        subtitle = description,
+        icon = {
+            ThemedIcon(
+                imageVector = icon,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+        },
+        modifier = Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange
+        ),
+        action = {
+            Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled
+                enabled = enabled,
+                onCheckedChange = null,
+                thumbContent = if (checked) {
+                    {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    }
+                } else null
             )
         }
     )
@@ -692,6 +711,7 @@ fun ActionGlassButton(
 @Composable
 fun LandscapeNavPanel(
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
@@ -703,12 +723,8 @@ fun LandscapeNavPanel(
             .padding(horizontal = 8.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(36.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp
+        Box(
+            modifier = Modifier.navigationGlass(RoundedCornerShape(28.dp), hazeState)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -757,76 +773,158 @@ fun AsteriaBottomNavigation(
     unselectedIcons: List<ImageVector>,
     selectedIndex: Int,
     onTabSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    leadingAction: (@Composable () -> Unit)? = null,
+    tabAnimationsEnabled: Boolean = true,
+    hazeState: HazeState? = null
 ) {
-    Surface(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp
+            .padding(start = 20.dp, end = 20.dp, bottom = NavigationDockBottomMargin)
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .navigationGlass(RoundedCornerShape(28.dp), hazeState)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .height(NavigationDockHeight)
+                .padding(horizontal = 6.dp)
+                .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (leadingAction != null) {
+                leadingAction()
+            }
             tabs.forEachIndexed { index, label ->
                 val isSelected = selectedIndex == index
                 val icon = if (isSelected) selectedIcons[index] else unselectedIcons[index]
+                val iconScale = remember { Animatable(1f) }
+                val iconRotation = remember { Animatable(0f) }
+                val iconOffsetY = remember { Animatable(0f) }
+                var previousSelected by remember { mutableStateOf(isSelected) }
+
+                LaunchedEffect(isSelected, index, tabs.size) {
+                    if (tabAnimationsEnabled && !previousSelected && isSelected) {
+                        if (tabs.size == 5) {
+                            when (index) {
+                                0 -> {
+                                    launch {
+                                        iconScale.snapTo(1.22f)
+                                        iconScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                    launch {
+                                        iconRotation.snapTo(-12f)
+                                        iconRotation.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                }
+                                1 -> {
+                                    launch {
+                                        iconScale.snapTo(1.18f)
+                                        iconScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                    launch {
+                                        iconRotation.snapTo(-6f)
+                                        iconRotation.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                }
+                                2 -> {
+                                    launch {
+                                        iconRotation.snapTo(0f)
+                                        iconRotation.animateTo(-18f, tween(durationMillis = 110))
+                                        iconRotation.animateTo(14f, tween(durationMillis = 130))
+                                        iconRotation.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                }
+                                3 -> {
+                                    launch {
+                                        iconOffsetY.snapTo(0f)
+                                        iconOffsetY.animateTo(-16f, tween(durationMillis = 140, easing = FastOutSlowInEasing))
+                                        iconOffsetY.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow))
+                                    }
+                                    launch {
+                                        iconScale.snapTo(1.2f)
+                                        iconScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                }
+                                4 -> {
+                                    launch {
+                                        iconRotation.snapTo(0f)
+                                        iconRotation.animateTo(360f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+                                        iconRotation.snapTo(0f)
+                                    }
+                                }
+                            }
+                        } else {
+                            launch {
+                                iconScale.snapTo(1.16f)
+                                iconScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                            }
+                            launch {
+                                iconRotation.snapTo(-8f)
+                                iconRotation.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                            }
+                        }
+                    }
+                    previousSelected = isSelected
+                }
+
                 val backgroundColorState = animateColorAsState(
                     targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     animationSpec = tween(durationMillis = 240),
                     label = "tab_bg_color"
                 )
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(durationMillis = 240),
-                    label = "tab_content_color"
-                )
-                Row(
+                val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                Column(
                     modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .clip(CircleShape)
-                        .drawBehind {
-                            drawRect(color = backgroundColorState.value)
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onTabSelected(index)
-                        }
-                        .padding(horizontal = if (isSelected) 12.dp else 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onTabSelected(index) }
+                        )
+                        .semantics { contentDescription = label },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = contentColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    AnimatedVisibility(
-                        visible = isSelected,
-                        enter = expandHorizontally(animationSpec = tween(durationMillis = 240)),
-                        exit = shrinkHorizontally(animationSpec = tween(durationMillis = 240))
+                    Box(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(28.dp)
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = backgroundColorState.value,
+                                    cornerRadius = CornerRadius(size.height / 2)
+                                )
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = label,
-                            color = contentColor,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(start = 8.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale.value
+                                    scaleY = iconScale.value
+                                    rotationZ = iconRotation.value
+                                    translationY = iconOffsetY.value
+                                }
                         )
                     }
+                    Text(
+                        text = label,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.clearAndSetSemantics {},
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

@@ -1,5 +1,7 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +22,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.data.model.AstronomyPicture
 import space.o4bit.projectasteria.utils.TextUtils
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,25 +48,19 @@ fun ExplanationDetailScreen(
     modifier: Modifier = Modifier
 ) {
     var showWebBrowser by remember { mutableStateOf(false) }
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
+    val detailScroll = rememberScrollState()
+    val hasScrolled by remember { derivedStateOf { detailScroll.value > 0 } }
+    AsteriaFrostedScaffold(
+        showHeaderBackdrop = hasScrolled,
+        modifier = modifier,
+        topBar = { backdrop ->
+            AsteriaHeader(
+                backdrop = backdrop,
                 title = {
-                    Text(
-                        text = "About this Image",
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    AsteriaTopBarTitle(text = stringResource(R.string.ui_about_image))
                 },
                 navigationIcon = {
-                    FilledTonalIconButton(
-                        onClick = onBackPressed
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.arrowback),
-                            contentDescription = "Back"
-                        )
-                    }
+                    AsteriaBackButton(onClick = onBackPressed)
                 },
                 actions = {
                     IconButton(onClick = { showWebBrowser = true }) {
@@ -78,20 +70,13 @@ fun ExplanationDetailScreen(
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground
-                )
+                }
             )
-        },
-        modifier = modifier
+        }
     ) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -99,7 +84,8 @@ fun ExplanationDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 760.dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(detailScroll)
+                    .padding(paddingValues)
                     .padding(16.dp)
             ) {
                 Card(

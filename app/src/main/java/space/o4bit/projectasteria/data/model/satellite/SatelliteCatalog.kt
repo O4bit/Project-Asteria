@@ -12,7 +12,8 @@ object SatelliteCatalog {
             agency = "NASA / Roscosmos / ESA / JAXA / CSA",
             launchYear = "1998",
             description = "Modular orbital research laboratory in low Earth orbit hosting continuous international human spaceflight crews.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg/640px-The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg/960px-The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/International_Space_Station"
         ),
         SatelliteMetadata(
             noradId = 48274,
@@ -21,7 +22,8 @@ object SatelliteCatalog {
             agency = "CMSA",
             launchYear = "2021",
             description = "Modular Chinese space station in low Earth orbit centered on the Tianhe core module with Wentian and Mengtian laboratories.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Chinese_Tiangong_Space_Station.jpg/640px-Chinese_Tiangong_Space_Station.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Chinese_Tiangong_Space_Station.jpg/960px-Chinese_Tiangong_Space_Station.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Tiangong_space_station"
         ),
         SatelliteMetadata(
             noradId = 20580,
@@ -30,7 +32,8 @@ object SatelliteCatalog {
             agency = "NASA / ESA",
             launchYear = "1990",
             description = "Flagship optical and ultraviolet space observatory orbiting above Earth's atmosphere for deep-space astrophysics.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Hubble_2009_close-up_2.jpg/640px-Hubble_2009_close-up_2.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Hubble_2009_close-up_2.jpg/960px-Hubble_2009_close-up_2.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Hubble_Space_Telescope"
         ),
         SatelliteMetadata(
             noradId = 25867,
@@ -39,7 +42,8 @@ object SatelliteCatalog {
             agency = "NASA",
             launchYear = "1999",
             description = "High-energy X-ray space telescope in a highly elliptical orbit studying supernovae, quasars, and black holes.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fd/Chandra_artist_illustration.jpg/640px-Chandra_artist_illustration.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fd/Chandra_artist_illustration.jpg/960px-Chandra_artist_illustration.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Chandra_X-ray_Observatory"
         ),
         SatelliteMetadata(
             noradId = 33053,
@@ -48,7 +52,8 @@ object SatelliteCatalog {
             agency = "NASA",
             launchYear = "2008",
             description = "All-sky gamma-ray space observatory probing pulsars, active galactic nuclei, and gamma-ray bursts.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/Fermi_Gamma-ray_Space_Telescope_spacecraft_model.png/640px-Fermi_Gamma-ray_Space_Telescope_spacecraft_model.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/Fermi_Gamma-ray_Space_Telescope_spacecraft_model.png/960px-Fermi_Gamma-ray_Space_Telescope_spacecraft_model.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Fermi_Gamma-ray_Space_Telescope"
         ),
         SatelliteMetadata(
             noradId = 28485,
@@ -57,7 +62,8 @@ object SatelliteCatalog {
             agency = "NASA / ASI / UKSA",
             launchYear = "2004",
             description = "Rapid-slewing multi-wavelength space observatory designed to detect and localize gamma-ray bursts.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Swift_Observatory_spacecraft_model.png/640px-Swift_Observatory_spacecraft_model.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Swift_Observatory_spacecraft_model.png/960px-Swift_Observatory_spacecraft_model.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Neil_Gehrels_Swift_Observatory"
         ),
         SatelliteMetadata(
             noradId = 38358,
@@ -66,7 +72,8 @@ object SatelliteCatalog {
             agency = "NASA / Caltech",
             launchYear = "2012",
             description = "Focusing high-energy X-ray telescope imaging collapsed stars, supermassive black holes, and supernova remnants.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/NuSTAR_spacecraft_model.png/640px-NuSTAR_spacecraft_model.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/NuSTAR_spacecraft_model.png/960px-NuSTAR_spacecraft_model.png",
+            infoUrl = "https://en.wikipedia.org/wiki/NuSTAR"
         ),
         SatelliteMetadata(
             noradId = 43435,
@@ -75,7 +82,8 @@ object SatelliteCatalog {
             agency = "NASA / MIT",
             launchYear = "2018",
             description = "Transiting Exoplanet Survey Satellite scanning bright nearby stars for transiting exoplanets.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/TESS_alone_high_res.jpg/640px-TESS_alone_high_res.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/TESS_alone_high_res.jpg/960px-TESS_alone_high_res.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Transiting_Exoplanet_Survey_Satellite"
         ),
         SatelliteMetadata(
             noradId = 25989,
@@ -84,7 +92,8 @@ object SatelliteCatalog {
             agency = "ESA",
             launchYear = "1999",
             description = "European Space Agency X-ray multi-mirror observatory investigating extreme cosmic phenomena.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/ESA_XMM-Newton.svg/640px-ESA_XMM-Newton.svg.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/ESA_XMM-Newton.svg/960px-ESA_XMM-Newton.svg.png",
+            infoUrl = "https://en.wikipedia.org/wiki/XMM-Newton"
         ),
         SatelliteMetadata(
             noradId = 27540,
@@ -93,7 +102,28 @@ object SatelliteCatalog {
             agency = "ESA",
             launchYear = "2002",
             description = "International Gamma-Ray Astrophysics Laboratory capturing simultaneous gamma, X-ray, and optical observations.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/en/1/10/INTEGRAL_insignia.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/en/1/10/INTEGRAL_insignia.png",
+            infoUrl = "https://en.wikipedia.org/wiki/INTEGRAL"
+        ),
+        SatelliteMetadata(
+            noradId = 36395,
+            displayName = "Solar Dynamics Observatory (SDO)",
+            category = SatelliteCategory.STATIONS_AND_TELESCOPES,
+            agency = "NASA",
+            launchYear = "2010",
+            description = "Continuous solar observatory monitoring magnetic fields, coronal mass ejections, and extreme-ultraviolet solar irradiance.",
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c6/Solar_Dynamics_Observatory_1.jpg/960px-Solar_Dynamics_Observatory_1.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Solar_Dynamics_Observatory"
+        ),
+        SatelliteMetadata(
+            noradId = 29479,
+            displayName = "Hinode (Solar-B)",
+            category = SatelliteCategory.STATIONS_AND_TELESCOPES,
+            agency = "JAXA / NASA / UKSA",
+            launchYear = "2006",
+            description = "Solar physics mission studying the Sun's magnetic energy transport from the photosphere into the corona.",
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e2/SOLAR-B_artists_concept.jpg/960px-SOLAR-B_artists_concept.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Hinode_(satellite)"
         ),
         SatelliteMetadata(
             noradId = 25994,
@@ -102,7 +132,8 @@ object SatelliteCatalog {
             agency = "NASA",
             launchYear = "1999",
             description = "Flagship Earth Observing System satellite monitoring global climate, aerosols, cloud cover, and land-surface energy.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/92/Terra_spacecraft_model.png/640px-Terra_spacecraft_model.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/92/Terra_spacecraft_model.png/960px-Terra_spacecraft_model.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Terra_(satellite)"
         ),
         SatelliteMetadata(
             noradId = 27424,
@@ -111,7 +142,8 @@ object SatelliteCatalog {
             agency = "NASA",
             launchYear = "2002",
             description = "Earth science spacecraft focused on Earth's water cycle, ocean temperatures, sea ice, and precipitation.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Aqua_spacecraft_model.png/640px-Aqua_spacecraft_model.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Aqua_spacecraft_model.png/960px-Aqua_spacecraft_model.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Aqua_(satellite)"
         ),
         SatelliteMetadata(
             noradId = 28376,
@@ -120,7 +152,8 @@ object SatelliteCatalog {
             agency = "NASA",
             launchYear = "2004",
             description = "Atmospheric chemistry mission measuring stratospheric ozone, air quality, and climate-forcing gases.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/8/88/Aura_spacecraft.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/8/88/Aura_spacecraft.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Aura_(satellite)"
         ),
         SatelliteMetadata(
             noradId = 37849,
@@ -129,7 +162,8 @@ object SatelliteCatalog {
             agency = "NASA / NOAA",
             launchYear = "2011",
             description = "Polar-orbiting weather and climate observatory bridging legacy Earth sensors with modern JPSS forecasts.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Suomi_NPP_satellite.jpg/640px-Suomi_NPP_satellite.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Suomi_NPP_satellite.jpg/960px-Suomi_NPP_satellite.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Suomi_NPP"
         ),
         SatelliteMetadata(
             noradId = 43013,
@@ -138,7 +172,8 @@ object SatelliteCatalog {
             agency = "NOAA / NASA",
             launchYear = "2017",
             description = "Operational polar-orbiting weather satellite delivering global atmospheric profiles and VIIRS imagery.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/JPSS-1.jpg/640px-JPSS-1.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/JPSS-1.jpg/960px-JPSS-1.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/NOAA-20"
         ),
         SatelliteMetadata(
             noradId = 54234,
@@ -147,7 +182,8 @@ object SatelliteCatalog {
             agency = "NOAA / NASA",
             launchYear = "2022",
             description = "Next-generation polar environmental satellite providing storm tracking, SST, and radiative energy data.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Artist%27s_rendering_of_NOAA-21.png/640px-Artist%27s_rendering_of_NOAA-21.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Artist%27s_rendering_of_NOAA-21.png/960px-Artist%27s_rendering_of_NOAA-21.png",
+            infoUrl = "https://en.wikipedia.org/wiki/NOAA-21"
         ),
         SatelliteMetadata(
             noradId = 39084,
@@ -156,7 +192,8 @@ object SatelliteCatalog {
             agency = "USGS / NASA",
             launchYear = "2013",
             description = "Earth imaging mission capturing calibrated multispectral and thermal observations of land and coasts.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/Landsat_Data_Continuity_Mission_Observatory_testing.jpg/640px-Landsat_Data_Continuity_Mission_Observatory_testing.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/Landsat_Data_Continuity_Mission_Observatory_testing.jpg/960px-Landsat_Data_Continuity_Mission_Observatory_testing.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Landsat_8"
         ),
         SatelliteMetadata(
             noradId = 49260,
@@ -165,7 +202,8 @@ object SatelliteCatalog {
             agency = "USGS / NASA",
             launchYear = "2021",
             description = "Paired with Landsat 8 to map forests, agriculture, glaciers, and water resources every 8 days.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/LANDSAT-9.jpg/640px-LANDSAT-9.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/LANDSAT-9.jpg/960px-LANDSAT-9.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Landsat_9"
         ),
         SatelliteMetadata(
             noradId = 39634,
@@ -174,7 +212,8 @@ object SatelliteCatalog {
             agency = "ESA / Copernicus",
             launchYear = "2014",
             description = "C-band synthetic aperture radar mission delivering all-weather, day-and-night imaging of land and oceans.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bc/Sentinel_1-IMG_5874-white.jpg/640px-Sentinel_1-IMG_5874-white.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Sentinel_1-IMG_5874-gradient.jpg/960px-Sentinel_1-IMG_5874-gradient.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Sentinel-1A"
         ),
         SatelliteMetadata(
             noradId = 40697,
@@ -183,7 +222,8 @@ object SatelliteCatalog {
             agency = "ESA / Copernicus",
             launchYear = "2015",
             description = "High-resolution multispectral optical Earth observation satellite monitoring vegetation, soil, and coastal waters.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Sentinel_2-IMG_5873-white_%28crop%29.jpg/640px-Sentinel_2-IMG_5873-white_%28crop%29.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Sentinel_2-IMG_5873-white_%28crop%29.jpg/960px-Sentinel_2-IMG_5873-white_%28crop%29.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Sentinel-2A"
         ),
         SatelliteMetadata(
             noradId = 42063,
@@ -192,7 +232,8 @@ object SatelliteCatalog {
             agency = "ESA / Copernicus",
             launchYear = "2017",
             description = "Twin optical Earth imaging spacecraft orbiting 180 degrees opposite Sentinel-2A for 5-day global revisit.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Sentinel_2-IMG_5873-white_%28crop%29.jpg/640px-Sentinel_2-IMG_5873-white_%28crop%29.jpg"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Sentinel_2-IMG_5873-white_%28crop%29.jpg/960px-Sentinel_2-IMG_5873-white_%28crop%29.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Sentinel-2B"
         ),
         SatelliteMetadata(
             noradId = 41335,
@@ -201,7 +242,8 @@ object SatelliteCatalog {
             agency = "ESA / EUMETSAT",
             launchYear = "2016",
             description = "Oceanography and land monitoring mission measuring sea-surface topography, ocean color, and surface temperatures.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/Sentinel-3_spacecraft_model.svg/640px-Sentinel-3_spacecraft_model.svg.png"
+            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/Sentinel-3_spacecraft_model.svg/960px-Sentinel-3_spacecraft_model.svg.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Sentinel-3"
         ),
         SatelliteMetadata(
             noradId = 41866,
@@ -210,7 +252,8 @@ object SatelliteCatalog {
             agency = "NOAA / NASA",
             launchYear = "2016",
             description = "Geostationary operational weather satellite continuously watching storms, lightning, and space weather over the Americas.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/GOES-R_SPACECRAFT.jpg/640px-GOES-R_SPACECRAFT.jpg"
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/GOES-R_SPACECRAFT.jpg/330px-GOES-R_SPACECRAFT.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/GOES-16"
         ),
         SatelliteMetadata(
             noradId = 51850,
@@ -219,7 +262,8 @@ object SatelliteCatalog {
             agency = "NOAA / NASA",
             launchYear = "2022",
             description = "Geostationary weather observatory covering the Pacific Ocean, western Americas, and atmospheric rivers.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fd/GOES-T_Satellite_at_Processing_Facility_%2851854351059%29.jpg/640px-GOES-T_Satellite_at_Processing_Facility_%2851854351059%29.jpg"
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/GOES-T_Satellite_at_Processing_Facility_%2851854351059%29.jpg/330px-GOES-T_Satellite_at_Processing_Facility_%2851854351059%29.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/GOES-18"
         ),
         SatelliteMetadata(
             noradId = 38771,
@@ -228,7 +272,8 @@ object SatelliteCatalog {
             agency = "EUMETSAT / ESA",
             launchYear = "2012",
             description = "European polar-orbiting meteorological satellite feeding numerical weather prediction models worldwide.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ae/MetOp_Second_Generation_A-type_satellite_ESA511182.jpg/640px-MetOp_Second_Generation_A-type_satellite_ESA511182.jpg"
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/MetOp_Second_Generation_A-type_satellite_ESA511182.jpg/330px-MetOp_Second_Generation_A-type_satellite_ESA511182.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/MetOp"
         ),
         SatelliteMetadata(
             noradId = 43689,
@@ -237,7 +282,8 @@ object SatelliteCatalog {
             agency = "EUMETSAT / ESA",
             launchYear = "2018",
             description = "Third MetOp polar weather satellite delivering infrared atmospheric sounding and global scatterometer winds.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ae/MetOp_Second_Generation_A-type_satellite_ESA511182.jpg/640px-MetOp_Second_Generation_A-type_satellite_ESA511182.jpg"
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/MetOp_Second_Generation_A-type_satellite_ESA511182.jpg/330px-MetOp_Second_Generation_A-type_satellite_ESA511182.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/MetOp"
         ),
         SatelliteMetadata(
             noradId = 46984,
@@ -246,7 +292,8 @@ object SatelliteCatalog {
             agency = "NASA / ESA / EUMETSAT",
             launchYear = "2020",
             description = "Reference radar altimetry mission measuring global sea level rise and ocean circulation with millimeter precision.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/Sentinel-6_Michael_Freilich_%282%29.jpg/640px-Sentinel-6_Michael_Freilich_%282%29.jpg"
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Sentinel-6_Michael_Freilich_%282%29.jpg/330px-Sentinel-6_Michael_Freilich_%282%29.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Sentinel-6_Michael_Freilich"
         ),
         SatelliteMetadata(
             noradId = 54754,
@@ -255,9 +302,33 @@ object SatelliteCatalog {
             agency = "NASA / CNES",
             launchYear = "2022",
             description = "Surface Water and Ocean Topography mission surveying nearly all rivers, lakes, reservoirs, and ocean eddies on Earth.",
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/SWOT_spacecraft_model.png/640px-SWOT_spacecraft_model.png"
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/SWOT_spacecraft_model.png/330px-SWOT_spacecraft_model.png",
+            infoUrl = "https://en.wikipedia.org/wiki/Surface_Water_and_Ocean_Topography"
+        ),
+        SatelliteMetadata(
+            noradId = 41240,
+            displayName = "Jason-3",
+            category = SatelliteCategory.SCIENCE_AND_WEATHER,
+            agency = "NOAA / CNES / NASA / EUMETSAT",
+            launchYear = "2016",
+            description = "Ocean surface topography mission tracking sea-level rise, ocean circulation, and El Nino forecasting.",
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Jason-3_2015_illustration_%28crop%29.jpg/330px-Jason-3_2015_illustration_%28crop%29.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/Jason-3"
+        ),
+        SatelliteMetadata(
+            noradId = 36508,
+            displayName = "CryoSat-2",
+            category = SatelliteCategory.SCIENCE_AND_WEATHER,
+            agency = "ESA",
+            launchYear = "2010",
+            description = "Radar altimetry spacecraft measuring thickness changes across polar sea ice and continental ice sheets.",
+            imageUrl = "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/CryoSat_model_ESA384323.jpg/330px-CryoSat_model_ESA384323.jpg",
+            infoUrl = "https://en.wikipedia.org/wiki/CryoSat-2"
         )
     ).associateBy { it.noradId }
+
+    val curatedEntriesList: List<SatelliteMetadata>
+        get() = curatedEntries.values.toList()
 
     val curatedNoradIds: Set<Int> = curatedEntries.keys
 
@@ -280,7 +351,8 @@ object SatelliteCatalog {
             } else {
                 "Active Earth science or meteorological satellite tracked via public NORAD orbital elements."
             },
-            imageUrl = null
+            imageUrl = null,
+            infoUrl = "https://www.n2yo.com/satellite/?s=$noradId"
         )
     }
 

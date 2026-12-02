@@ -1,52 +1,71 @@
 package space.o4bit.projectasteria.data.preferences
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-val Context.themeDataStore: DataStore<Preferences> by preferencesDataStore(name = "theme_preferences")
-class ThemePreferencesRepository(private val context: Context) {
+
+private val Context.themeDataStore: DataStore<Preferences> by preferencesDataStore(name = "theme_preferences")
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
+
+internal data class ThemePreferences(
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val frostedSurfaces: Boolean = true
+)
+
+internal class ThemePreferencesRepository(context: Context) {
+    private val store = context.applicationContext.themeDataStore
+
     companion object {
         private val DARK_MODE_KEY = booleanPreferencesKey("dark_mode")
         private val FOLLOW_SYSTEM_KEY = booleanPreferencesKey("follow_system")
         private val DYNAMIC_COLOR_KEY = booleanPreferencesKey("dynamic_color")
         private val PURE_BLACK_KEY = booleanPreferencesKey("pure_black")
-        private val CUSTOM_ACCENT_KEY = stringPreferencesKey("custom_accent")
-        private val CUSTOM_THEME_COLOR_KEY = stringPreferencesKey("custom_theme_color")
-        const val DEFAULT_FOLLOW_SYSTEM = true
+        private val FROSTED_SURFACES_KEY = booleanPreferencesKey("frosted_surfaces")
     }
-    val isDarkMode: Flow<Boolean> = context.themeDataStore.data.map { it[DARK_MODE_KEY] ?: false }
-    val followSystem: Flow<Boolean> = context.themeDataStore.data.map { it[FOLLOW_SYSTEM_KEY] ?: DEFAULT_FOLLOW_SYSTEM }
-    val dynamicColor: Flow<Boolean> = context.themeDataStore.data.map { it[DYNAMIC_COLOR_KEY] ?: true }
-    val pureBlack: Flow<Boolean> = context.themeDataStore.data.map { it[PURE_BLACK_KEY] ?: false }
-    val customAccent: Flow<String?> = context.themeDataStore.data.map { it[CUSTOM_ACCENT_KEY] }
-    val customThemeColor: Flow<String?> = context.themeDataStore.data.map { it[CUSTOM_THEME_COLOR_KEY] }
-    suspend fun updateDarkMode(isDark: Boolean) {
-        context.themeDataStore.edit { it[DARK_MODE_KEY] = isDark }
+
+    val values = store.data.map { preferences ->
+        val mode = when {
+            preferences[FOLLOW_SYSTEM_KEY] != false -> ThemeMode.SYSTEM
+            preferences[DARK_MODE_KEY] != true -> ThemeMode.LIGHT
+            preferences[PURE_BLACK_KEY] == true -> ThemeMode.AMOLED
+            else -> ThemeMode.DARK
+        }
+        ThemePreferences(
+            mode = mode,
+            dynamicColor = preferences[DYNAMIC_COLOR_KEY] ?: true,
+            frostedSurfaces = preferences[FROSTED_SURFACES_KEY] ?: true
+        )
     }
-    suspend fun updateFollowSystem(follow: Boolean) {
-        context.themeDataStore.edit { it[FOLLOW_SYSTEM_KEY] = follow }
-    }
-    suspend fun updateDynamicColor(enabled: Boolean) {
-        context.themeDataStore.edit { it[DYNAMIC_COLOR_KEY] = enabled }
-    }
-    suspend fun updatePureBlack(enabled: Boolean) {
-        context.themeDataStore.edit { it[PURE_BLACK_KEY] = enabled }
-    }
-    suspend fun updateCustomAccent(hexColor: String?) {
-        context.themeDataStore.edit {
-            if (hexColor != null) it[CUSTOM_ACCENT_KEY] = hexColor
-            else it.remove(CUSTOM_ACCENT_KEY)
+
+    suspend fun updateThemeMode(mode: ThemeMode) {
+        store.edit {
+            it[FOLLOW_SYSTEM_KEY] = mode == ThemeMode.SYSTEM
+            it[DARK_MODE_KEY] = mode == ThemeMode.DARK || mode == ThemeMode.AMOLED
+            it[PURE_BLACK_KEY] = mode == ThemeMode.AMOLED
         }
     }
-    suspend fun updateCustomThemeColor(hexColor: String?) {
-        context.themeDataStore.edit {
-            if (hexColor != null) it[CUSTOM_THEME_COLOR_KEY] = hexColor
-            else it.remove(CUSTOM_THEME_COLOR_KEY)
+
+    suspend fun updateDynamicColor(enabled: Boolean) {
+        store.edit { it[DYNAMIC_COLOR_KEY] = enabled }
+    }
+
+    suspend fun updateFrostedSurfaces(enabled: Boolean) {
+        store.edit { it[FROSTED_SURFACES_KEY] = enabled }
+    }
+
+    suspend fun reset() {
+        store.edit {
+            it.remove(FOLLOW_SYSTEM_KEY)
+            it.remove(DARK_MODE_KEY)
+            it.remove(PURE_BLACK_KEY)
+            it.remove(DYNAMIC_COLOR_KEY)
+            it.remove(FROSTED_SURFACES_KEY)
         }
     }
 }

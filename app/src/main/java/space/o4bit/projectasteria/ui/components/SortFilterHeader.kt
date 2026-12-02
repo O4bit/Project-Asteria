@@ -1,6 +1,6 @@
 package space.o4bit.projectasteria.ui.components
+
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,18 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -31,9 +29,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.data.model.SortDirection
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SortFilterHeader(
@@ -68,77 +71,40 @@ fun SortFilterHeader(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
+                AsteriaFilterChip(
                     selected = true,
                     onClick = onOpenSortSheet,
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Sort: $sortLabel", style = MaterialTheme.typography.labelMedium) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Sort,
-                            contentDescription = "Change Sort Option",
-                            modifier = Modifier.size(15.dp)
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = true,
-                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                    )
+                    label = stringResource(R.string.ui_sort_selection, sortLabel),
+                    leadingIcon = Icons.AutoMirrored.Filled.Sort
                 )
                 if (hazardousFilterSelected != null && onToggleHazardousFilter != null) {
-                    FilterChip(
+                    AsteriaFilterChip(
                         selected = hazardousFilterSelected,
                         onClick = onToggleHazardousFilter,
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        label = { Text("Hazardous", style = MaterialTheme.typography.labelMedium) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = "Filter Hazardous Asteroids",
-                                modifier = Modifier.size(15.dp),
-                                tint = if (hazardousFilterSelected)
-                                    MaterialTheme.colorScheme.error
-                                else
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
+                        label = "Hazardous",
+                        leadingIcon = Icons.Default.Warning,
+                        leadingIconTint = if (hazardousFilterSelected) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
-            IconButton(
-                onClick = onToggleDirection,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = if (sortDirection == SortDirection.ASCENDING)
-                        Icons.Default.ArrowUpward
-                    else
-                        Icons.Default.ArrowDownward,
-                    contentDescription = if (sortDirection == SortDirection.ASCENDING) "Sort Ascending" else "Sort Descending",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            AsteriaSortDirectionButton(
+                isAscending = sortDirection == SortDirection.ASCENDING,
+                onClick = onToggleDirection
+            )
         }
     }
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> SortOptionBottomSheet(
     options: List<T>,
     selectedOption: T,
-    getOptionLabel: (T) -> String,
+    getOptionLabel: @Composable (T) -> String,
     onOptionSelected: (T) -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -146,13 +112,15 @@ fun <T> SortOptionBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(),
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
-        scrimColor = androidx.compose.ui.graphics.Color.Transparent,
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = null
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
             shadowElevation = 8.dp,
             modifier = Modifier
@@ -168,38 +136,34 @@ fun <T> SortOptionBottomSheet(
                     .padding(vertical = 12.dp, horizontal = 8.dp)
             ) {
                 Text(
-                    text = "Sort By",
+                    text = stringResource(R.string.ui_sort_by),
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
-                options.forEach { option ->
-                    val isSelected = option == selectedOption
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = getOptionLabel(option),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
+                Column(Modifier.selectableGroup()) {
+                    options.forEach { option ->
+                        val isSelected = option == selectedOption
+                        ListItem(
+                            leadingContent = { RadioButton(selected = isSelected, onClick = null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.selectable(
                                 selected = isSelected,
+                                role = Role.RadioButton,
                                 onClick = {
                                     onOptionSelected(option)
                                     onDismissRequest()
                                 }
                             )
-                        },
-                        colors = androidx.compose.material3.ListItemDefaults.colors(
-                            containerColor = androidx.compose.ui.graphics.Color.Transparent
-                        ),
-                        modifier = Modifier.clickable {
-                            onOptionSelected(option)
-                            onDismissRequest()
+                        ) {
+                            Text(
+                                text = getOptionLabel(option),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
-                    )
+                    }
                 }
             }
         }

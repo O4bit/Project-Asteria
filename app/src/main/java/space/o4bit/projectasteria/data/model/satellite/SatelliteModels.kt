@@ -33,7 +33,8 @@ data class SatelliteMetadata(
     val agency: String,
     val launchYear: String,
     val description: String,
-    val imageUrl: String?
+    val imageUrl: String?,
+    val infoUrl: String? = null
 )
 
 data class SatelliteLiveState(
@@ -44,6 +45,7 @@ data class SatelliteLiveState(
     val launchYear: String,
     val description: String,
     val imageUrl: String?,
+    val infoUrl: String? = null,
     val orbitRegime: String,
     val latitude: Double,
     val longitude: Double,
@@ -63,6 +65,8 @@ data class SatelliteLiveState(
         return noradId == other.noradId &&
             name == other.name &&
             category == other.category &&
+            imageUrl == other.imageUrl &&
+            infoUrl == other.infoUrl &&
             latitude == other.latitude &&
             longitude == other.longitude &&
             altitudeKm == other.altitudeKm &&
@@ -78,6 +82,8 @@ data class SatelliteLiveState(
         var result = noradId
         result = 31 * result + name.hashCode()
         result = 31 * result + category.hashCode()
+        result = 31 * result + (imageUrl?.hashCode() ?: 0)
+        result = 31 * result + (infoUrl?.hashCode() ?: 0)
         result = 31 * result + latitude.hashCode()
         result = 31 * result + longitude.hashCode()
         result = 31 * result + altitudeKm.hashCode()

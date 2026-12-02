@@ -143,6 +143,7 @@ object OrbitalPropagator {
             launchYear = metadata.launchYear,
             description = metadata.description,
             imageUrl = metadata.imageUrl,
+            infoUrl = metadata.infoUrl,
             orbitRegime = orbitRegime,
             latitude = Math.toDegrees(latRad),
             longitude = Math.toDegrees(lonRad),

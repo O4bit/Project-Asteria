@@ -1,14 +1,17 @@
 package space.o4bit.projectasteria.ui.components
+import android.app.Activity
 import android.app.DownloadManager
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.os.Environment
 import android.util.Log
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +31,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -42,8 +50,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,11 +71,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
@@ -90,6 +108,13 @@ fun FullscreenImageViewer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
+    DisposableEffect(activity) {
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        onDispose {
+            restoreActivityOrientation(activity)
+        }
+    }
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     val displayFormat = SimpleDateFormat("MMMM d, yyyy", Locale.US)
     val formattedDate = try {
@@ -128,6 +153,8 @@ fun FullscreenImageViewer(
             ) {
                 ApodVideoPlayer(
                     videoUrl = videoUrl,
+                    showExternalButton = false,
+                    showFullscreenButton = false,
                     modifier = Modifier.fillMaxSize()
                 )
                 Row(
@@ -172,6 +199,18 @@ fun FullscreenImageViewer(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    FilledTonalIconButton(
+                        onClick = { toggleActivityOrientation(activity) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ScreenRotation,
+                            contentDescription = "Rotate Screen",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                     FilledTonalIconButton(
                         onClick = { shareImageOnly(context, astronomyPicture) },
                         modifier = Modifier.size(40.dp)
@@ -285,6 +324,16 @@ fun FullscreenImageViewer(
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val cornerRadius by animateDpAsState(
+        targetValue = if (scale <= 1.01f) 20.dp else 0.dp,
+        label = "viewerCornerRadius"
+    )
+    val horizontalInset by animateDpAsState(
+        targetValue = if (scale <= 1.01f) 12.dp else 0.dp,
+        label = "viewerHorizontalInset"
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -293,17 +342,23 @@ fun FullscreenImageViewer(
                 detectTapGestures(
                     onTap = {
                         showControls = !showControls
+                    },
+                    onDoubleTap = {
+                        if (scale > 1.01f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
                     }
                 )
             }
     ) {
         val imageUrl = astronomyPicture.hdUrl ?: astronomyPicture.url
-        var scale by remember { mutableStateOf(1f) }
-        var offset by remember { mutableStateOf(Offset.Zero) }
         @Suppress("DEPRECATION")
         val state = rememberTransformableState { zoomChange, offsetChange, _ ->
             scale = (scale * zoomChange).coerceIn(1f, 5f)
-            if (scale == 1f) offset = Offset.Zero else offset += offsetChange
+            if (scale <= 1.01f) offset = Offset.Zero else offset += offsetChange
         }
         Box(
             modifier = Modifier
@@ -315,6 +370,8 @@ fun FullscreenImageViewer(
                     translationY = offset.y
                 )
                 .transformable(state = state)
+                .padding(horizontal = horizontalInset)
+                .clip(RoundedCornerShape(cornerRadius))
         ) {
             val isGif = imageUrl?.contains(".gif", ignoreCase = true) == true
             AsyncImage(
@@ -365,7 +422,7 @@ fun FullscreenImageViewer(
                 )
             }
             Spacer(modifier = Modifier.width(16.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = astronomyPicture.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -377,6 +434,18 @@ fun FullscreenImageViewer(
                     text = formattedDate,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            FilledTonalIconButton(
+                onClick = { toggleActivityOrientation(activity) },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ScreenRotation,
+                    contentDescription = "Rotate Screen",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -441,6 +510,24 @@ fun FullscreenImageViewer(
                     modifier = Modifier.size(24.dp)
                 )
             }
+            FilledTonalIconButton(
+                onClick = {
+                    if (scale > 1.01f) {
+                        scale = 1f
+                        offset = Offset.Zero
+                    } else {
+                        scale = 2.5f
+                    }
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = if (scale > 1.01f) Icons.Default.ZoomOut else Icons.Default.ZoomIn,
+                    contentDescription = if (scale > 1.01f) "Reset Zoom" else "Zoom In",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
         SnackbarHost(
             hostState = snackbarHostState,
@@ -456,33 +543,323 @@ fun FullscreenImageViewer(
         }
     }
 }
-private fun downloadImage(context: Context, astronomyPicture: AstronomyPicture): Boolean {
-    try {
-        val imageUrl = astronomyPicture.hdUrl ?: astronomyPicture.url ?: return false
+@Composable
+fun FullscreenImageDialog(
+    imageUrl: String,
+    title: String,
+    subtitle: String? = null,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val context = LocalContext.current
+        val activity = context as? Activity
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow, activity) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                val controller = WindowCompat.getInsetsController(win, win.decorView)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            activity?.window?.let { win ->
+                val controller = WindowCompat.getInsetsController(win, win.decorView)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose {
+                restoreActivityOrientation(activity)
+                dialogWindow?.let { win ->
+                    WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                }
+                activity?.window?.let { win ->
+                    WindowCompat.getInsetsController(win, win.decorView).show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+
+        val snackbarHostState = remember { SnackbarHostState() }
+        val coroutineScope = rememberCoroutineScope()
+        var showControls by remember { mutableStateOf(true) }
+        val controlsAlpha by animateFloatAsState(
+            targetValue = if (showControls) 1f else 0f,
+            label = "dialogControlsAlpha"
+        )
+        LaunchedEffect(showControls) {
+            if (showControls) {
+                try {
+                    delay(3000)
+                    if (showControls) {
+                        showControls = false
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        var scale by remember(imageUrl) { mutableFloatStateOf(1f) }
+        var offset by remember(imageUrl) { mutableStateOf(Offset.Zero) }
+        val cornerRadius by animateDpAsState(
+            targetValue = if (scale <= 1.01f) 20.dp else 0.dp,
+            label = "dialogCornerRadius"
+        )
+        val horizontalInset by animateDpAsState(
+            targetValue = if (scale <= 1.01f) 12.dp else 0.dp,
+            label = "dialogHorizontalInset"
+        )
+
+        @Suppress("DEPRECATION")
+        val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
+            scale = (scale * zoomChange).coerceIn(1f, 5f)
+            if (scale <= 1.01f) offset = Offset.Zero else offset += offsetChange
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(imageUrl) {
+                    detectTapGestures(
+                        onTap = { showControls = !showControls },
+                        onDoubleTap = {
+                            if (scale > 1.01f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.5f
+                            }
+                        }
+                    )
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+                    .transformable(state = transformState)
+                    .padding(horizontal = horizontalInset)
+                    .clip(RoundedCornerShape(cornerRadius))
+            ) {
+                val isGif = imageUrl.contains(".gif", ignoreCase = true)
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(imageUrl)
+                        .apply {
+                            if (isGif) {
+                                decoderFactory(GifDecoder.Factory())
+                                crossfade(false)
+                            } else {
+                                crossfade(true)
+                            }
+                        }
+                        .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                        .build(),
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(controlsAlpha)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalIconButton(
+                    onClick = { toggleActivityOrientation(activity) },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ScreenRotation,
+                        contentDescription = "Rotate Screen",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .alpha(controlsAlpha)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                            )
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                FilledTonalIconButton(
+                    onClick = {
+                        val success = downloadImageUrl(context, imageUrl, title)
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (success) "Downloading image..." else "Failed to download image"
+                            )
+                        }
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.download),
+                        contentDescription = "Download Image",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = { shareImageUrl(context, imageUrl) },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.share),
+                        contentDescription = "Share Image",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        if (scale > 1.01f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (scale > 1.01f) Icons.Default.ZoomOut else Icons.Default.ZoomIn,
+                        contentDescription = if (scale > 1.01f) "Reset Zoom" else "Zoom In",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 80.dp)
+            ) { snackbarData ->
+                Snackbar(
+                    snackbarData = snackbarData,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                )
+            }
+        }
+    }
+}
+
+private fun downloadImageUrl(
+    context: Context,
+    imageUrl: String,
+    title: String,
+    description: String = "Project Asteria Image"
+): Boolean {
+    return try {
         val request = DownloadManager.Request(imageUrl.toUri())
-        val filename = "NASA_${astronomyPicture.title.replace(" ", "_")}_${astronomyPicture.date}.jpg"
+        val sanitizedTitle = title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60).ifEmpty { "Asteria" }
+        val filename = "${sanitizedTitle}_${System.currentTimeMillis()}.jpg"
         request.apply {
-            setTitle("Downloading: ${astronomyPicture.title}")
-            setDescription("NASA Astronomy Picture")
+            setTitle("Downloading: $title")
+            setDescription(description)
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setDestinationInExternalPublicDir(Environment.DIRECTORY_PICTURES, "Asteria/$filename")
         }
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         downloadManager.enqueue(request)
-        return true
+        true
     } catch (e: Exception) {
         e.printStackTrace()
-        return false
+        false
     }
 }
-private fun shareImageOnly(context: Context, astronomyPicture: AstronomyPicture) {
-    val imageUrl = astronomyPicture.hdUrl ?: astronomyPicture.url
-    if (imageUrl == null) return
+
+private fun shareImageUrl(context: Context, imageUrl: String) {
     val shareIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, imageUrl)
     }
     context.startActivity(Intent.createChooser(shareIntent, "Share Space Image"))
+}
+
+private fun downloadImage(context: Context, astronomyPicture: AstronomyPicture): Boolean {
+    val imageUrl = astronomyPicture.hdUrl ?: astronomyPicture.url ?: return false
+    return downloadImageUrl(
+        context = context,
+        imageUrl = imageUrl,
+        title = "NASA_${astronomyPicture.title}_${astronomyPicture.date}",
+        description = "NASA Astronomy Picture"
+    )
+}
+private fun shareImageOnly(context: Context, astronomyPicture: AstronomyPicture) {
+    val imageUrl = astronomyPicture.hdUrl ?: astronomyPicture.url ?: return
+    shareImageUrl(context, imageUrl)
 }
 @Composable
 fun ZoomableImage(

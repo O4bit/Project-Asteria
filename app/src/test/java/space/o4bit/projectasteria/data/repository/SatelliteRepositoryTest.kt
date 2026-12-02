@@ -95,4 +95,19 @@ class SatelliteRepositoryTest {
 
         assertFalse(updated)
     }
+
+    @Test
+    fun curatedCatalog_hasValidImageAndInfoUrls() {
+        val entries = SatelliteCatalog.curatedEntriesList
+        assertTrue(entries.isNotEmpty())
+        entries.forEach { entry ->
+            val imageUrl = entry.imageUrl
+            val infoUrl = entry.infoUrl
+            assertTrue("Missing imageUrl for ${entry.displayName}", !imageUrl.isNullOrBlank())
+            assertTrue("Non-https imageUrl for ${entry.displayName}: $imageUrl", imageUrl!!.startsWith("https://"))
+            assertFalse("Broken 640px thumbnail URL for ${entry.displayName}: $imageUrl", imageUrl.contains("/640px-"))
+            assertTrue("Missing infoUrl for ${entry.displayName}", !infoUrl.isNullOrBlank())
+            assertTrue("Non-https infoUrl for ${entry.displayName}: $infoUrl", infoUrl!!.startsWith("https://"))
+        }
+    }
 }

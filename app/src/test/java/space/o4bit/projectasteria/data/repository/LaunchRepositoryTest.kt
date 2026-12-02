@@ -164,4 +164,37 @@ class LaunchRepositoryTest {
             scheduler.reconcile(match { it.size == 1 && it[0].id == "api-remind" }, setOf("api-remind"))
         }
     }
+
+    @Test
+    fun fetchAndCacheLaunchById_fallsBackToProdAndSkipsCacheForPastLaunch() = runTest {
+        val launchService = mockk<space.o4bit.projectasteria.data.api.SpaceLaunchService>()
+        val historicalLaunch = space.o4bit.projectasteria.data.model.launch.Launch(
+            id = "e81bd43b-6359-4436-911f-01888c3369ef",
+            name = "Ariane 5 ECA | BepiColombo",
+            status = space.o4bit.projectasteria.data.model.launch.LaunchStatus(3, "Launch Successful", "Success", "Reached transfer orbit"),
+            net = "2018-10-20T01:45:28Z",
+            launchServiceProvider = null,
+            pad = null,
+            mission = null,
+            image = null
+        )
+        coEvery { launchDao.getLaunchById("e81bd43b-6359-4436-911f-01888c3369ef") } returns null
+        coEvery { launchService.getLaunchById("e81bd43b-6359-4436-911f-01888c3369ef", any()) } throws RuntimeException("HTTP 404")
+        coEvery {
+            launchService.getLaunchByUrl(
+                "https://ll.thespacedevs.com/2.2.0/launch/e81bd43b-6359-4436-911f-01888c3369ef/",
+                any()
+            )
+        } returns historicalLaunch
+
+        val repo = LaunchRepository(
+            launchDao = launchDao,
+            sortingPreferences = sortingPreferences,
+            launchService = launchService
+        )
+        val result = repo.fetchAndCacheLaunchById("e81bd43b-6359-4436-911f-01888c3369ef")
+
+        assertEquals("Ariane 5 ECA | BepiColombo", result?.name)
+        io.mockk.coVerify(exactly = 0) { launchDao.insertLaunches(any()) }
+    }
 }

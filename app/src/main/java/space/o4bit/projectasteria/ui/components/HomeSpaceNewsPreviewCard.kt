@@ -3,17 +3,21 @@ package space.o4bit.projectasteria.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -49,10 +54,24 @@ fun HomeSpaceNewsPreviewCard(
     onArticleClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var previewImageArticle by remember { mutableStateOf<NewsArticleEntity?>(null) }
+
+    val previewTarget = previewImageArticle
+    val previewImageUrl = previewTarget?.imageUrl?.takeIf { it.isNotBlank() }
+    if (previewTarget != null && previewImageUrl != null) {
+        FullscreenImageDialog(
+            imageUrl = previewImageUrl,
+            title = previewTarget.title,
+            subtitle = previewTarget.newsSite.takeIf { it.isNotBlank() },
+            onDismiss = { previewImageArticle = null }
+        )
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shadowElevation = 6.dp
     ) {
@@ -138,6 +157,7 @@ fun HomeSpaceNewsPreviewCard(
                         NewsArticleImage(
                             imageUrl = article.imageUrl,
                             contentDescription = article.title,
+                            onClick = { previewImageArticle = article },
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -179,7 +199,9 @@ fun HomeSpaceNewsPreviewCard(
 internal fun NewsArticleImage(
     imageUrl: String?,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    showExpandBadge: Boolean = false
 ) {
     val validUrl = remember(imageUrl) {
         imageUrl?.trim()?.takeIf {
@@ -191,16 +213,54 @@ internal fun NewsArticleImage(
     var loadFailed by remember(validUrl) { mutableStateOf(false) }
     if (loadFailed) return
     val context = LocalContext.current
-    AsyncImage(
-        model = ImageRequest.Builder(context)
+    val request = remember(context, validUrl, showExpandBadge) {
+        ImageRequest.Builder(context)
             .data(validUrl)
-            .crossfade(true)
-            .build(),
-        contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
-        onError = { loadFailed = true },
-        modifier = modifier
-    )
+            .crossfade(showExpandBadge)
+            .build()
+    }
+    if (onClick == null && !showExpandBadge) {
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            onError = { loadFailed = true },
+            modifier = modifier
+        )
+    } else {
+        Box(
+            modifier = modifier.then(
+                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            )
+        ) {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (showExpandBadge) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
+                        .size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Fullscreen,
+                            contentDescription = "Expand image",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 internal fun formatRelativeNewsTime(publishedAtMillis: Long, rawIso: String): String {

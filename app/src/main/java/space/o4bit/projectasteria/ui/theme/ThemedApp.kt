@@ -1,28 +1,34 @@
 package space.o4bit.projectasteria.ui.theme
+
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import space.o4bit.projectasteria.data.preferences.ThemeMode
+import space.o4bit.projectasteria.data.preferences.ThemePreferences
 import space.o4bit.projectasteria.data.preferences.ThemePreferencesRepository
+
+val LocalFrostedSurfacesEnabled = staticCompositionLocalOf { true }
+
 @Composable
 fun ThemedApp(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val themePreferences = ThemePreferencesRepository(context)
-    val followSystem by themePreferences.followSystem.collectAsState(initial = true)
-    val isDarkMode by themePreferences.isDarkMode.collectAsState(initial = false)
-    val dynamicColor by themePreferences.dynamicColor.collectAsState(initial = true)
-    val pureBlack by themePreferences.pureBlack.collectAsState(initial = false)
-    val customAccent by themePreferences.customAccent.collectAsState(initial = null)
-    val customThemeColor by themePreferences.customThemeColor.collectAsState(initial = null)
-    val darkTheme = if (followSystem) isSystemInDarkTheme() else isDarkMode
+    val context = LocalContext.current.applicationContext
+    val themePreferences = remember(context) { ThemePreferencesRepository(context) }
+    val appearance by themePreferences.values.collectAsStateWithLifecycle(initialValue = ThemePreferences())
+    val darkTheme = when (appearance.mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
+    }
     ProjectAsteriaTheme(
         darkTheme = darkTheme,
-        dynamicColor = dynamicColor,
-        pureBlack = pureBlack,
-        customAccentHex = customAccent,
-        customThemeColorHex = customThemeColor
+        dynamicColor = appearance.dynamicColor,
+        pureBlack = appearance.mode == ThemeMode.AMOLED
     ) {
-        content()
+        CompositionLocalProvider(LocalFrostedSurfacesEnabled provides appearance.frostedSurfaces, content = content)
     }
 }

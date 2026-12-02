@@ -43,14 +43,20 @@ fun ParticlesBackground(
     val frameTick = remember { mutableLongStateOf(0L) }
     val targetSpeedState = remember { mutableFloatStateOf(speedMultiplier) }
     val isResumed by rememberIsResumed()
+    val pauseMotion = LocalPauseBackgroundMotion.current
     SideEffect { targetSpeedState.floatValue = speedMultiplier }
 
-    LaunchedEffect(isResumed) {
+    LaunchedEffect(isResumed, pauseMotion) {
         if (!isResumed) return@LaunchedEffect
         var lastFrameMs = withInfiniteAnimationFrameMillis { it }
         var currentSpeed = targetSpeedState.floatValue
         while (true) {
             withInfiniteAnimationFrameMillis { frameMs ->
+                if (pauseMotion()) {
+                    lastFrameMs = frameMs
+                    return@withInfiniteAnimationFrameMillis
+                }
+                if (frameMs - lastFrameMs < BACKGROUND_FRAME_INTERVAL_MS) return@withInfiniteAnimationFrameMillis
                 val delta = (frameMs - lastFrameMs).coerceIn(0L, 64L).toFloat()
                 lastFrameMs = frameMs
                 currentSpeed += (targetSpeedState.floatValue - currentSpeed) * (delta / 1000f) * 2.5f

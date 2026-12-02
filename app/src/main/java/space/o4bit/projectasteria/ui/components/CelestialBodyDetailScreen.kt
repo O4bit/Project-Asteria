@@ -1,7 +1,10 @@
 package space.o4bit.projectasteria.ui.components
+import androidx.compose.ui.res.stringResource
+import space.o4bit.projectasteria.R
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +15,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,8 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,26 +67,13 @@ fun CelestialBodyDetailScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            AsteriaHeader(
                 title = {
-                    Text(
-                        text = celestialBody?.englishName ?: "Celestial Object",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    AsteriaTopBarTitle(text = celestialBody?.englishName ?: stringResource(R.string.ui_celestial_object))
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
+                    AsteriaBackButton(onClick = onBackClick)
+                }
             )
         }
     ) { paddingValues ->
@@ -95,7 +84,9 @@ fun CelestialBodyDetailScreen(
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                AsteriaLoadingIndicator(
+                    label = "Loading celestial object..."
+                )
             }
         } else if (celestialBody == null) {
             Box(
@@ -173,11 +164,21 @@ fun CelestialBodyDetailScreen(
 
 @Composable
 private fun CelestialHeroCard(body: CelestialBodyEntity) {
-    val resolvedUrl = remember(body.id, body.imageUrl) {
-        body.imageUrl.ifBlank { CelestialBodyImageProvider.resolveImageUrl(body) }
+    val directPhotoUrl = remember(body.id, body.englishName) {
+        CelestialBodyImageProvider.resolveDirectPhotoUrl(body)
     }
     var preferProcedural by remember(body.id) { mutableStateOf(false) }
+    var showFullscreenPhoto by remember(body.id) { mutableStateOf(false) }
     val cardContainerColor = MaterialTheme.colorScheme.surfaceContainer
+
+    if (showFullscreenPhoto && directPhotoUrl != null) {
+        FullscreenImageDialog(
+            imageUrl = directPhotoUrl,
+            title = body.englishName,
+            subtitle = body.bodyType,
+            onDismiss = { showFullscreenPhoto = false }
+        )
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -191,12 +192,20 @@ private fun CelestialHeroCard(body: CelestialBodyEntity) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(216.dp)
+                    .height(228.dp)
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .then(
+                        if (directPhotoUrl != null && !preferProcedural) {
+                            Modifier.clickable { showFullscreenPhoto = true }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 CelestialBodyVisual(
                     body = body,
                     preferProceduralOnly = preferProcedural,
+                    animate = true,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -214,7 +223,7 @@ private fun CelestialHeroCard(body: CelestialBodyEntity) {
                             )
                         )
                 )
-                if (resolvedUrl.isNotBlank()) {
+                if (directPhotoUrl != null) {
                     Surface(
                         onClick = { preferProcedural = !preferProcedural },
                         shape = RoundedCornerShape(50),
@@ -231,6 +240,25 @@ private fun CelestialHeroCard(body: CelestialBodyEntity) {
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
+                    }
+                    if (!preferProcedural) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp)
+                                .size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Fullscreen,
+                                    contentDescription = "Expand photo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -325,9 +353,7 @@ private fun CelestialOverviewCard(body: CelestialBodyEntity) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
+            colors = asteriaCardColors(),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(
@@ -358,9 +384,7 @@ private fun CelestialPhysicalCard(body: CelestialBodyEntity) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
+        colors = asteriaCardColors(),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
@@ -427,9 +451,7 @@ private fun CelestialOrbitalCard(body: CelestialBodyEntity, isDeepSky: Boolean) 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
+            colors = asteriaCardColors(),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(
@@ -487,9 +509,7 @@ private fun CelestialDiscoveryCard(body: CelestialBodyEntity) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
+        colors = asteriaCardColors(),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
@@ -530,9 +550,7 @@ private fun CelestialMoonsCard(body: CelestialBodyEntity, isHostStar: Boolean, i
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
+            colors = asteriaCardColors(),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(

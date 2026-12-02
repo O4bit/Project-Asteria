@@ -1,15 +1,18 @@
 package space.o4bit.projectasteria.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import space.o4bit.projectasteria.AsteriaApplication
@@ -17,11 +20,14 @@ import space.o4bit.projectasteria.ui.components.backgrounds.CirclesBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.FireworksBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.GridBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.HalloweenBackground
+import space.o4bit.projectasteria.ui.components.backgrounds.LocalPauseBackgroundMotion
 import space.o4bit.projectasteria.ui.components.backgrounds.MeshBackground
+import space.o4bit.projectasteria.ui.components.backgrounds.NebulaFlowBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.ParticlesBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.RingsBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.ShapesBackground
 import space.o4bit.projectasteria.ui.components.backgrounds.SnowBackground
+import space.o4bit.projectasteria.ui.components.backgrounds.SignalRainBackground
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent.Companion.backgroundOver
 import kotlin.random.Random
@@ -32,6 +38,7 @@ fun AnimatedBackground(
     type: BackgroundType = BackgroundType.DEFAULT,
     launchSpeedMultiplier: Float = 1f,
     applySeasonalOverride: Boolean = true,
+    pauseMotion: () -> Boolean = { false },
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -69,60 +76,71 @@ fun AnimatedBackground(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds(),
-        color = MaterialTheme.colorScheme.background
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            when (effectiveType) {
-                BackgroundType.STARRY -> StarryBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                ) {}
-                BackgroundType.SPACE -> SpaceBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax,
-                    speedMultiplier = launchSpeedMultiplier
-                ) {}
-                BackgroundType.CIRCLES -> CirclesBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                )
-                BackgroundType.RINGS -> RingsBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                )
-                BackgroundType.MESH -> MeshBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                )
-                BackgroundType.GRID -> GridBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                )
-                BackgroundType.PARTICLES -> ParticlesBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                )
-                BackgroundType.SHAPES -> ShapesBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax
-                )
-                BackgroundType.SNOW -> SnowBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax,
-                    speedMultiplier = launchSpeedMultiplier
-                )
-                BackgroundType.HALLOWEEN -> HalloweenBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax,
-                    speedMultiplier = launchSpeedMultiplier
-                )
-                BackgroundType.FIREWORKS -> FireworksBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    enableParallax = enableParallax,
-                    speedMultiplier = launchSpeedMultiplier
-                )
-                BackgroundType.RANDOM -> {}
-                BackgroundType.NONE -> {}
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                CompositionLocalProvider(LocalPauseBackgroundMotion provides pauseMotion) {
+                    when (effectiveType) {
+                        BackgroundType.STARRY -> StarryBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        ) {}
+                        BackgroundType.SPACE -> SpaceBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax,
+                            speedMultiplier = launchSpeedMultiplier
+                        ) {}
+                        BackgroundType.CIRCLES -> CirclesBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        )
+                        BackgroundType.RINGS -> RingsBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        )
+                        BackgroundType.MESH -> MeshBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        )
+                        BackgroundType.NEBULA_FLOW -> NebulaFlowBackground(enableParallax, Modifier.fillMaxSize())
+                        BackgroundType.SIGNAL_RAIN -> SignalRainBackground(enableParallax, Modifier.fillMaxSize())
+                        BackgroundType.GRID -> GridBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        )
+                        BackgroundType.PARTICLES -> ParticlesBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        )
+                        BackgroundType.SHAPES -> ShapesBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax
+                        )
+                        BackgroundType.SNOW -> SnowBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax,
+                            speedMultiplier = launchSpeedMultiplier
+                        )
+                        BackgroundType.HALLOWEEN -> HalloweenBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax,
+                            speedMultiplier = launchSpeedMultiplier
+                        )
+                        BackgroundType.FIREWORKS -> FireworksBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            enableParallax = enableParallax,
+                            speedMultiplier = launchSpeedMultiplier
+                        )
+                        BackgroundType.RANDOM -> {}
+                        BackgroundType.NONE -> {}
+                    }
+                }
             }
             content()
         }

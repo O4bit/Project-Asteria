@@ -1,36 +1,48 @@
 package space.o4bit.projectasteria.ui.components
 
+import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
-import android.graphics.Canvas as AndroidCanvas
+import android.graphics.BitmapFactory
 import android.graphics.Outline
-import android.graphics.Paint
-import android.graphics.Path as AndroidPath
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -39,22 +51,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.PathParser
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,103 +89,65 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
+import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.tan
+import kotlin.random.Random
+
+private const val MIN_GLOBE_DISTANCE = 1.65f
+private const val DEFAULT_GLOBE_DISTANCE = 3.15f
+private const val MAX_GLOBE_DISTANCE = 4.45f
+
+internal data class EarthCameraState(
+    val yawDeg: Float,
+    val pitchDeg: Float,
+    val distance: Float
+)
+
+internal class EarthCameraMemory {
+    var state: EarthCameraState? = null
+}
+
+private data class EarthCameraFocus(
+    val startedAtMs: Long,
+    val yawOffsetDeg: Float,
+    val pitchOffsetDeg: Float
+)
+
+private data class EarthTextureSet(
+    val dayBitmap: Bitmap,
+    val nightBitmap: Bitmap,
+    val cloudsBitmap: Bitmap
+)
 
 private object EarthTextureCache {
     @Volatile
-    private var cachedBitmap: Bitmap? = null
+    private var cachedSet: EarthTextureSet? = null
 
-    fun getOrCreate(
-        context: Context,
-        oceanColorArgb: Int,
-        landColorArgb: Int,
-        coastColorArgb: Int,
-        gridColorArgb: Int
-    ): Bitmap {
-        cachedBitmap?.takeIf { !it.isRecycled }?.let { return it }
+    fun getOrCreate(context: Context): EarthTextureSet {
+        cachedSet?.takeIf {
+            !it.dayBitmap.isRecycled && !it.nightBitmap.isRecycled && !it.cloudsBitmap.isRecycled
+        }?.let { return it }
 
-        val width = 2048
-        val height = 1024
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = AndroidCanvas(bitmap)
-
-        val oceanPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(0xFF0A1D36.toInt(), oceanColorArgb, 0xFF051326.toInt()),
-                floatArrayOf(0f, 0.5f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), oceanPaint)
-
-        val polarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x33B8E2FF
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), height * (16f / 180f), polarPaint)
-        canvas.drawRect(0f, height * (160f / 180f), width.toFloat(), height.toFloat(), polarPaint)
-
-        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = gridColorArgb
-            strokeWidth = 1.4f
-            style = Paint.Style.STROKE
-        }
-        for (lat in -60..60 step 30) {
-            val y = ((90f - lat) / 180f) * height
-            canvas.drawLine(0f, y, width.toFloat(), y, gridPaint)
-        }
-        for (lon in -150..150 step 30) {
-            val x = ((lon + 180f) / 360f) * width
-            canvas.drawLine(x, 0f, x, height.toFloat(), gridPaint)
-        }
-
-        val pathStr = context.resources.openRawResource(R.raw.world_map_path)
-            .bufferedReader().use { it.readText() }
-        val worldPath = PathParser.createPathFromPathData(pathStr)
-        val matrix = android.graphics.Matrix().apply {
-            setScale(width / 360f, height / 180f)
-        }
-        val scaledPath = AndroidPath().apply {
-            worldPath.transform(matrix, this)
-        }
-
-        val landPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = landColorArgb
-            style = Paint.Style.FILL
-        }
-        canvas.drawPath(scaledPath, landPaint)
-
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = coastColorArgb
-            alpha = 85
-            strokeWidth = 3.2f
-            style = Paint.Style.STROKE
-        }
-        canvas.drawPath(scaledPath, glowPaint)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = coastColorArgb
-            alpha = 215
-            strokeWidth = 1.3f
-            style = Paint.Style.STROKE
-        }
-        canvas.drawPath(scaledPath, borderPaint)
-
-        cachedBitmap = bitmap
-        return bitmap
+        val day = BitmapFactory.decodeResource(context.resources, R.drawable.earth_day_map, options)
+        val night = BitmapFactory.decodeResource(context.resources, R.drawable.earth_night_map, options)
+        val clouds = BitmapFactory.decodeResource(context.resources, R.drawable.earth_clouds_map, options)
+        val set = EarthTextureSet(dayBitmap = day, nightBitmap = night, cloudsBitmap = clouds)
+        cachedSet = set
+        return set
     }
 }
 
 private class Earth3DRenderer(
     private val context: Context,
-    private val clearColorArgb: Int,
-    private val oceanColorArgb: Int,
-    private val landColorArgb: Int,
-    private val coastColorArgb: Int,
-    private val gridColorArgb: Int,
     private val stationColor: FloatArray,
     private val scienceColor: FloatArray,
     private val selectedColor: FloatArray,
@@ -174,15 +155,23 @@ private class Earth3DRenderer(
 ) : GLSurfaceView.Renderer {
 
     private var earthProgram = 0
+    private var cloudsProgram = 0
     private var atmosphereProgram = 0
+    private var starProgram = 0
     private var lineProgram = 0
     private var pointProgram = 0
-    private var earthTextureId = 0
+
+    private var dayTextureId = 0
+    private var nightTextureId = 0
+    private var cloudsTextureId = 0
 
     private lateinit var sphereVertexBuffer: FloatBuffer
     private lateinit var sphereTexBuffer: FloatBuffer
     private lateinit var sphereIndexBuffer: ShortBuffer
     private var sphereIndexCount = 0
+
+    private lateinit var starBuffer: FloatBuffer
+    private var starCount = 0
 
     private val projectionMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
@@ -194,68 +183,131 @@ private class Earth3DRenderer(
 
     private var yawDeg = 18f
     private var pitchDeg = 22f
-    private var distance = 3.25f
+    private var distance = DEFAULT_GLOBE_DISTANCE
+    private var targetDistance = DEFAULT_GLOBE_DISTANCE
+    private var velYaw = 0f
+    private var velPitch = 0f
 
     private var targetYawDeg: Float? = null
     private var targetPitchDeg: Float? = null
+    private var cameraFocus: EarthCameraFocus? = null
 
     private var satellitesSnapshot: List<SatelliteLiveState> = emptyList()
     private var selectedNoradIdSnapshot: Int? = null
     private var trackedNoradIdSnapshot: Int? = null
+    private var showAllOrbitsSnapshot = false
+
     private var pointBuffer: FloatBuffer = allocateFloatBuffer(3)
     private var orbitBuffer: FloatBuffer = allocateFloatBuffer(256 * 3)
 
     private var sunDir = floatArrayOf(1f, 0.25f, 0.2f)
     private var lastSunUpdateMs = 0L
+    private val startTimeMs = SystemClock.uptimeMillis()
 
     fun updateScene(
         satellites: List<SatelliteLiveState>,
         selectedNoradId: Int?,
-        trackedNoradId: Int?
+        trackedNoradId: Int?,
+        showAllOrbits: Boolean
     ) {
         synchronized(lock) {
             satellitesSnapshot = satellites
             selectedNoradIdSnapshot = selectedNoradId
-            trackedNoradIdSnapshot = trackedNoradId
+            showAllOrbitsSnapshot = showAllOrbits
             val tracked = satellites.firstOrNull { it.noradId == trackedNoradId }
             if (tracked != null) {
-                targetYawDeg = tracked.longitude.toFloat()
-                targetPitchDeg = tracked.latitude.toFloat().coerceIn(-75f, 75f)
+                val longitude = tracked.longitude.toFloat()
+                val latitude = tracked.latitude.toFloat().coerceIn(-89f, 89f)
+                if (trackedNoradIdSnapshot != trackedNoradId || targetYawDeg == null) {
+                    val markerRadius = hypot(hypot(tracked.glX, tracked.glY), tracked.glZ)
+                    targetDistance = 2.85f.coerceAtLeast(markerRadius + 0.6f)
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        cameraFocus = EarthCameraFocus(
+                            startedAtMs = SystemClock.uptimeMillis(),
+                            yawOffsetDeg = -shortestAngleDiff(yawDeg, longitude),
+                            pitchOffsetDeg = pitchDeg - latitude
+                        )
+                    } else {
+                        yawDeg = normalizeDeg(longitude)
+                        pitchDeg = latitude
+                        distance = targetDistance
+                    }
+                }
+                targetYawDeg = longitude
+                targetPitchDeg = latitude
+                velYaw = 0f
+                velPitch = 0f
             } else {
                 targetYawDeg = null
                 targetPitchDeg = null
+                cameraFocus = null
             }
+            trackedNoradIdSnapshot = trackedNoradId
         }
     }
 
     fun dragByPixels(dxPx: Float, dyPx: Float) {
         synchronized(lock) {
-            val sensitivity = 0.26f / (distance / 3.2f).coerceIn(0.6f, 1.8f)
-            yawDeg = normalizeDeg(yawDeg - dxPx * sensitivity)
-            pitchDeg = (pitchDeg + dyPx * sensitivity).coerceIn(-82f, 82f)
+            val minDim = min(viewportWidth, viewportHeight).coerceAtLeast(360).toFloat()
+            val zoomFactor = ((distance - 0.85f) / (DEFAULT_GLOBE_DISTANCE - 0.85f)).coerceIn(0.30f, 1.45f)
+            val degPerPx = (108f / minDim) * zoomFactor
+            val dYaw = (-dxPx * degPerPx).coerceIn(-12f, 12f)
+            val dPitch = (dyPx * degPerPx).coerceIn(-10f, 10f)
+            yawDeg = normalizeDeg(yawDeg + dYaw)
+            pitchDeg = (pitchDeg + dPitch).coerceIn(-82f, 82f)
+            velYaw = (velYaw * 0.42f + dYaw * 0.58f).coerceIn(-3.6f, 3.6f)
+            velPitch = (velPitch * 0.42f + dPitch * 0.58f).coerceIn(-2.6f, 2.6f)
             targetYawDeg = null
             targetPitchDeg = null
+            cameraFocus = null
             trackedNoradIdSnapshot = null
+        }
+    }
+
+    fun cancelVelocity() {
+        synchronized(lock) {
+            velYaw = 0f
+            velPitch = 0f
         }
     }
 
     fun zoomBy(scaleFactor: Float) {
         synchronized(lock) {
-            distance = (distance / scaleFactor).coerceIn(1.85f, 5.8f)
+            val safeScale = scaleFactor.coerceIn(0.86f, 1.16f)
+            targetDistance = (targetDistance / safeScale).coerceIn(MIN_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
         }
     }
 
     fun setZoomStep(delta: Float) {
         synchronized(lock) {
-            distance = (distance + delta).coerceIn(1.85f, 5.8f)
+            targetDistance = (targetDistance + delta).coerceIn(MIN_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+        }
+    }
+
+    fun getCameraState(): EarthCameraState = synchronized(lock) {
+        EarthCameraState(yawDeg = yawDeg, pitchDeg = pitchDeg, distance = distance)
+    }
+
+    fun setCameraState(state: EarthCameraState) {
+        synchronized(lock) {
+            yawDeg = normalizeDeg(state.yawDeg)
+            pitchDeg = state.pitchDeg.coerceIn(-82f, 82f)
+            distance = state.distance.coerceIn(MIN_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+            targetDistance = distance
+            cameraFocus = null
+            velYaw = 0f
+            velPitch = 0f
         }
     }
 
     fun resetCamera(latDeg: Double = 20.0, lonDeg: Double = 0.0) {
         synchronized(lock) {
-            distance = 3.25f
+            targetDistance = DEFAULT_GLOBE_DISTANCE
             yawDeg = lonDeg.toFloat()
             pitchDeg = latDeg.toFloat().coerceIn(-75f, 75f)
+            cameraFocus = null
+            velYaw = 0f
+            velPitch = 0f
         }
     }
 
@@ -329,28 +381,25 @@ private class Earth3DRenderer(
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        val r = ((clearColorArgb shr 16) and 0xFF) / 255f
-        val g = ((clearColorArgb shr 8) and 0xFF) / 255f
-        val b = (clearColorArgb and 0xFF) / 255f
-        GLES20.glClearColor(r, g, b, 0.95f)
+        GLES20.glClearColor(6f / 255f, 9f / 255f, 17f / 255f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
 
-        buildSphereGeometry(stacks = 48, slices = 64)
+        buildSphereGeometry(stacks = 72, slices = 128)
+        buildStarfield(count = 320)
+
         earthProgram = buildProgram(EARTH_VERTEX_SHADER, EARTH_FRAGMENT_SHADER)
+        cloudsProgram = buildProgram(CLOUDS_VERTEX_SHADER, CLOUDS_FRAGMENT_SHADER)
         atmosphereProgram = buildProgram(ATMOSPHERE_VERTEX_SHADER, ATMOSPHERE_FRAGMENT_SHADER)
+        starProgram = buildProgram(STAR_VERTEX_SHADER, STAR_FRAGMENT_SHADER)
         lineProgram = buildProgram(SOLID_VERTEX_SHADER, SOLID_FRAGMENT_SHADER)
         pointProgram = buildProgram(POINT_VERTEX_SHADER, POINT_FRAGMENT_SHADER)
 
-        val bitmap = EarthTextureCache.getOrCreate(
-            context = context,
-            oceanColorArgb = oceanColorArgb,
-            landColorArgb = landColorArgb,
-            coastColorArgb = coastColorArgb,
-            gridColorArgb = gridColorArgb
-        )
-        earthTextureId = loadTexture(bitmap)
+        val textures = EarthTextureCache.getOrCreate(context)
+        dayTextureId = loadTexture(textures.dayBitmap)
+        nightTextureId = loadTexture(textures.nightBitmap)
+        cloudsTextureId = loadTexture(textures.cloudsBitmap)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -358,7 +407,15 @@ private class Earth3DRenderer(
         val safeH = height.coerceAtLeast(1)
         GLES20.glViewport(0, 0, safeW, safeH)
         val aspect = safeW.toFloat() / safeH.toFloat()
-        Matrix.perspectiveM(projectionMatrix, 0, 42f, aspect, 0.3f, 25f)
+        val verticalFovDeg = if (aspect < 1f) {
+            val halfHorizontalTan = tan(Math.toRadians(22.0))
+            Math.toDegrees(2.0 * atan(halfHorizontalTan / aspect.coerceAtLeast(0.35f).toDouble()))
+                .toFloat()
+                .coerceIn(42f, 76f)
+        } else {
+            42f
+        }
+        Matrix.perspectiveM(projectionMatrix, 0, verticalFovDeg, aspect, 0.3f, 35f)
         synchronized(lock) {
             viewportWidth = safeW
             viewportHeight = safeH
@@ -373,9 +430,12 @@ private class Earth3DRenderer(
             sunDir = OrbitalPropagator.subsolarUnitVector(now)
             lastSunUpdateMs = now
         }
+        val frameTimeMs = SystemClock.uptimeMillis()
+        val elapsedSec = (frameTimeMs - startTimeMs) / 1000f
 
         val sats: List<SatelliteLiveState>
         val selectedId: Int?
+        val showAllOrbits: Boolean
         val camYawRad: Double
         val camPitchRad: Double
         val camDist: Float
@@ -383,12 +443,34 @@ private class Earth3DRenderer(
             val tYaw = targetYawDeg
             val tPitch = targetPitchDeg
             if (tYaw != null && tPitch != null) {
-                val deltaYaw = shortestAngleDiff(yawDeg, tYaw)
-                yawDeg = normalizeDeg(yawDeg + deltaYaw * 0.14f)
-                pitchDeg = (pitchDeg + (tPitch - pitchDeg) * 0.14f).coerceIn(-82f, 82f)
+                val focus = cameraFocus
+                if (focus != null) {
+                    val progress = ((frameTimeMs - focus.startedAtMs) / 820f).coerceIn(0f, 1f)
+                    val remaining = 1f - FastOutSlowInEasing.transform(progress)
+                    yawDeg = normalizeDeg(tYaw + focus.yawOffsetDeg * remaining)
+                    pitchDeg = (tPitch + focus.pitchOffsetDeg * remaining).coerceIn(-89f, 89f)
+                    if (progress >= 1f) cameraFocus = null
+                } else {
+                    val deltaYaw = shortestAngleDiff(yawDeg, tYaw)
+                    yawDeg = normalizeDeg(yawDeg + deltaYaw * 0.14f)
+                    pitchDeg += (tPitch - pitchDeg) * 0.14f
+                }
+            } else if (abs(velYaw) > 0.01f || abs(velPitch) > 0.01f) {
+                yawDeg = normalizeDeg(yawDeg + velYaw)
+                pitchDeg = (pitchDeg + velPitch).coerceIn(-82f, 82f)
+                velYaw *= 0.91f
+                velPitch *= 0.91f
+                if (abs(velYaw) <= 0.01f) velYaw = 0f
+                if (abs(velPitch) <= 0.01f) velPitch = 0f
+            }
+            if (abs(targetDistance - distance) > 0.002f) {
+                distance += (targetDistance - distance) * 0.28f
+            } else {
+                distance = targetDistance
             }
             sats = satellitesSnapshot
-            selectedId = selectedNoradIdSnapshot
+            selectedId = selectedNoradIdSnapshot ?: trackedNoradIdSnapshot
+            showAllOrbits = showAllOrbitsSnapshot
             camYawRad = Math.toRadians(yawDeg.toDouble())
             camPitchRad = Math.toRadians(pitchDeg.toDouble())
             camDist = distance
@@ -405,10 +487,48 @@ private class Earth3DRenderer(
         Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, 0f, 0f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
 
+        drawStarfield()
         drawEarthSphere(camDirX, camDirY, camDirZ)
+        drawCloudsLayer(elapsedSec)
         drawAtmosphereHalo(camDirX, camDirY, camDirZ)
-        drawSatelliteOrbits(sats, selectedId)
-        drawSatelliteMarkers(sats, selectedId)
+        drawSatelliteOrbits(sats, selectedId, showAllOrbits)
+        drawSatelliteMarkers(sats, selectedId, elapsedSec)
+    }
+
+    private fun drawStarfield() {
+        if (starCount <= 0) return
+        GLES20.glUseProgram(starProgram)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+
+        val posHandle = GLES20.glGetAttribLocation(starProgram, "aPosition")
+        val sizeHandle = GLES20.glGetAttribLocation(starProgram, "aSize")
+        val colorHandle = GLES20.glGetAttribLocation(starProgram, "aColor")
+        val mvpHandle = GLES20.glGetUniformLocation(starProgram, "uMvpMatrix")
+
+        GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvpMatrix, 0)
+
+        val strideBytes = 7 * 4
+        starBuffer.position(0)
+        GLES20.glEnableVertexAttribArray(posHandle)
+        GLES20.glVertexAttribPointer(posHandle, 3, GLES20.GL_FLOAT, false, strideBytes, starBuffer)
+
+        starBuffer.position(3)
+        GLES20.glEnableVertexAttribArray(sizeHandle)
+        GLES20.glVertexAttribPointer(sizeHandle, 1, GLES20.GL_FLOAT, false, strideBytes, starBuffer)
+
+        starBuffer.position(4)
+        GLES20.glEnableVertexAttribArray(colorHandle)
+        GLES20.glVertexAttribPointer(colorHandle, 3, GLES20.GL_FLOAT, false, strideBytes, starBuffer)
+
+        GLES20.glDrawArrays(GLES20.GL_POINTS, 0, starCount)
+
+        GLES20.glDisableVertexAttribArray(posHandle)
+        GLES20.glDisableVertexAttribArray(sizeHandle)
+        GLES20.glDisableVertexAttribArray(colorHandle)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     private fun drawEarthSphere(camDirX: Float, camDirY: Float, camDirZ: Float) {
@@ -422,15 +542,20 @@ private class Earth3DRenderer(
         val mvpHandle = GLES20.glGetUniformLocation(earthProgram, "uMvpMatrix")
         val sunHandle = GLES20.glGetUniformLocation(earthProgram, "uSunDir")
         val camHandle = GLES20.glGetUniformLocation(earthProgram, "uCameraDir")
-        val samplerHandle = GLES20.glGetUniformLocation(earthProgram, "uTexture")
+        val daySamplerHandle = GLES20.glGetUniformLocation(earthProgram, "uDayTexture")
+        val nightSamplerHandle = GLES20.glGetUniformLocation(earthProgram, "uNightTexture")
 
         GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvpMatrix, 0)
         GLES20.glUniform3f(sunHandle, sunDir[0], sunDir[1], sunDir[2])
         GLES20.glUniform3f(camHandle, camDirX, camDirY, camDirZ)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, earthTextureId)
-        GLES20.glUniform1i(samplerHandle, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dayTextureId)
+        GLES20.glUniform1i(daySamplerHandle, 0)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nightTextureId)
+        GLES20.glUniform1i(nightSamplerHandle, 1)
 
         sphereVertexBuffer.position(0)
         GLES20.glEnableVertexAttribArray(posHandle)
@@ -447,15 +572,61 @@ private class Earth3DRenderer(
         GLES20.glDisableVertexAttribArray(texHandle)
     }
 
+    private fun drawCloudsLayer(elapsedSec: Float) {
+        GLES20.glUseProgram(cloudsProgram)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+
+        val scaleMatrix = FloatArray(16)
+        Matrix.setIdentityM(scaleMatrix, 0)
+        Matrix.scaleM(scaleMatrix, 0, 1.010f, 1.010f, 1.010f)
+        val cloudMvp = FloatArray(16)
+        Matrix.multiplyMM(cloudMvp, 0, mvpMatrix, 0, scaleMatrix, 0)
+
+        val posHandle = GLES20.glGetAttribLocation(cloudsProgram, "aPosition")
+        val texHandle = GLES20.glGetAttribLocation(cloudsProgram, "aTexCoord")
+        val mvpHandle = GLES20.glGetUniformLocation(cloudsProgram, "uMvpMatrix")
+        val offsetHandle = GLES20.glGetUniformLocation(cloudsProgram, "uCloudOffset")
+        val sunHandle = GLES20.glGetUniformLocation(cloudsProgram, "uSunDir")
+        val samplerHandle = GLES20.glGetUniformLocation(cloudsProgram, "uCloudsTexture")
+
+        GLES20.glUniformMatrix4fv(mvpHandle, 1, false, cloudMvp, 0)
+        GLES20.glUniform1f(offsetHandle, (elapsedSec * 0.00045f) % 1f)
+        GLES20.glUniform3f(sunHandle, sunDir[0], sunDir[1], sunDir[2])
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cloudsTextureId)
+        GLES20.glUniform1i(samplerHandle, 2)
+
+        sphereVertexBuffer.position(0)
+        GLES20.glEnableVertexAttribArray(posHandle)
+        GLES20.glVertexAttribPointer(posHandle, 3, GLES20.GL_FLOAT, false, 12, sphereVertexBuffer)
+
+        sphereTexBuffer.position(0)
+        GLES20.glEnableVertexAttribArray(texHandle)
+        GLES20.glVertexAttribPointer(texHandle, 2, GLES20.GL_FLOAT, false, 8, sphereTexBuffer)
+
+        sphereIndexBuffer.position(0)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, sphereIndexCount, GLES20.GL_UNSIGNED_SHORT, sphereIndexBuffer)
+
+        GLES20.glDisableVertexAttribArray(posHandle)
+        GLES20.glDisableVertexAttribArray(texHandle)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
     private fun drawAtmosphereHalo(camDirX: Float, camDirY: Float, camDirZ: Float) {
         GLES20.glUseProgram(atmosphereProgram)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
         GLES20.glDepthMask(false)
 
         val scaleMatrix = FloatArray(16)
         Matrix.setIdentityM(scaleMatrix, 0)
-        Matrix.scaleM(scaleMatrix, 0, 1.045f, 1.045f, 1.045f)
+        Matrix.scaleM(scaleMatrix, 0, 1.072f, 1.072f, 1.072f)
         val haloMvp = FloatArray(16)
         Matrix.multiplyMM(haloMvp, 0, mvpMatrix, 0, scaleMatrix, 0)
 
@@ -480,7 +651,11 @@ private class Earth3DRenderer(
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    private fun drawSatelliteOrbits(sats: List<SatelliteLiveState>, selectedId: Int?) {
+    private fun drawSatelliteOrbits(
+        sats: List<SatelliteLiveState>,
+        selectedId: Int?,
+        showAllOrbits: Boolean
+    ) {
         if (sats.isEmpty()) return
         GLES20.glUseProgram(lineProgram)
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -493,7 +668,12 @@ private class Earth3DRenderer(
         GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvpMatrix, 0)
         GLES20.glEnableVertexAttribArray(posHandle)
 
-        for (sat in sats) {
+        val ordered = sats.sortedBy { if (it.noradId == selectedId) 1 else 0 }
+        for (sat in ordered) {
+            val isSelected = sat.noradId == selectedId
+            val isIss = sat.noradId == 25544
+            if (!showAllOrbits && !isSelected && !isIss) continue
+
             val pts = sat.orbitPoints
             if (pts.size < 6) continue
             if (orbitBuffer.capacity() < pts.size) {
@@ -504,27 +684,37 @@ private class Earth3DRenderer(
             orbitBuffer.position(0)
             GLES20.glVertexAttribPointer(posHandle, 3, GLES20.GL_FLOAT, false, 12, orbitBuffer)
 
-            val isHighlighted = sat.noradId == selectedId || sat.noradId == 25544
             val baseColor = when {
-                sat.noradId == selectedId -> selectedColor
+                isSelected -> selectedColor
                 sat.category == SatelliteCategory.STATIONS_AND_TELESCOPES -> stationColor
                 else -> scienceColor
             }
-            val alpha = when {
-                sat.noradId == selectedId -> 0.85f
-                sat.noradId == 25544 -> 0.48f
-                else -> 0.22f
+
+            if (isSelected) {
+                GLES20.glLineWidth(4.5f)
+                GLES20.glUniform4f(colorHandle, baseColor[0], baseColor[1], baseColor[2], 0.24f)
+                GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, pts.size / 3)
+
+                GLES20.glLineWidth(2.0f)
+                GLES20.glUniform4f(colorHandle, baseColor[0], baseColor[1], baseColor[2], 0.90f)
+                GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, pts.size / 3)
+            } else {
+                val alpha = if (isIss && !showAllOrbits) 0.08f else 0.14f
+                GLES20.glLineWidth(1.2f)
+                GLES20.glUniform4f(colorHandle, baseColor[0], baseColor[1], baseColor[2], alpha)
+                GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, pts.size / 3)
             }
-            GLES20.glLineWidth(if (isHighlighted) 3.0f else 1.3f)
-            GLES20.glUniform4f(colorHandle, baseColor[0], baseColor[1], baseColor[2], alpha)
-            GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, pts.size / 3)
         }
 
         GLES20.glDisableVertexAttribArray(posHandle)
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    private fun drawSatelliteMarkers(sats: List<SatelliteLiveState>, selectedId: Int?) {
+    private fun drawSatelliteMarkers(
+        sats: List<SatelliteLiveState>,
+        selectedId: Int?,
+        elapsedSec: Float
+    ) {
         if (sats.isEmpty()) return
         GLES20.glUseProgram(pointProgram)
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -534,8 +724,11 @@ private class Earth3DRenderer(
         val mvpHandle = GLES20.glGetUniformLocation(pointProgram, "uMvpMatrix")
         val sizeHandle = GLES20.glGetUniformLocation(pointProgram, "uPointSize")
         val colorHandle = GLES20.glGetUniformLocation(pointProgram, "uColor")
+        val selectedHandle = GLES20.glGetUniformLocation(pointProgram, "uIsSelected")
+        val pulseHandle = GLES20.glGetUniformLocation(pointProgram, "uPulse")
 
         GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvpMatrix, 0)
+        GLES20.glUniform1f(pulseHandle, 0.5f + 0.5f * sin(elapsedSec * 3.6f))
         GLES20.glEnableVertexAttribArray(posHandle)
 
         val ordered = sats.sortedBy { if (it.noradId == selectedId) 1 else 0 }
@@ -555,11 +748,12 @@ private class Earth3DRenderer(
                 else -> scienceColor
             }
             val sizePx = when {
-                isSelected -> 26f * density
-                isIss -> 20f * density
-                else -> 14f * density
+                isSelected -> 30f * density
+                isIss -> 19f * density
+                else -> 13f * density
             }
             GLES20.glUniform1f(sizeHandle, sizePx)
+            GLES20.glUniform1f(selectedHandle, if (isSelected) 1f else 0f)
             GLES20.glUniform4f(colorHandle, baseColor[0], baseColor[1], baseColor[2], 1f)
             GLES20.glDrawArrays(GLES20.GL_POINTS, 0, 1)
         }
@@ -627,16 +821,48 @@ private class Earth3DRenderer(
             }
     }
 
+    private fun buildStarfield(count: Int) {
+        val rng = Random(4207L)
+        val data = FloatArray(count * 7)
+        val radius = 14f
+        for (i in 0 until count) {
+            val z = rng.nextDouble(-1.0, 1.0)
+            val theta = rng.nextDouble(0.0, 2.0 * PI)
+            val rxy = kotlin.math.sqrt((1.0 - z * z).coerceAtLeast(0.0))
+            val base = i * 7
+            data[base] = (radius * rxy * cos(theta)).toFloat()
+            data[base + 1] = (radius * z).toFloat()
+            data[base + 2] = (radius * rxy * sin(theta)).toFloat()
+            data[base + 3] = (1.5f + rng.nextFloat() * 1.7f) * density
+            val tint = rng.nextFloat()
+            val (r, g, b) = when {
+                tint < 0.25f -> Triple(0.80f, 0.88f, 1.0f)
+                tint < 0.45f -> Triple(1.0f, 0.92f, 0.80f)
+                else -> Triple(0.95f, 0.96f, 1.0f)
+            }
+            val bright = 0.45f + rng.nextFloat() * 0.55f
+            data[base + 4] = r * bright
+            data[base + 5] = g * bright
+            data[base + 6] = b * bright
+        }
+        starCount = count
+        starBuffer = allocateFloatBuffer(data.size).apply {
+            put(data)
+            position(0)
+        }
+    }
+
     private fun loadTexture(bitmap: Bitmap): Int {
         val texIds = IntArray(1)
         GLES20.glGenTextures(1, texIds, 0)
         val texId = texIds[0]
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
         return texId
     }
 
@@ -673,6 +899,31 @@ private class Earth3DRenderer(
     }
 
     companion object {
+        private const val STAR_VERTEX_SHADER = """
+            uniform mat4 uMvpMatrix;
+            attribute vec3 aPosition;
+            attribute float aSize;
+            attribute vec3 aColor;
+            varying vec3 vColor;
+            void main() {
+                vColor = aColor;
+                gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
+                gl_PointSize = aSize;
+            }
+        """
+
+        private const val STAR_FRAGMENT_SHADER = """
+            precision mediump float;
+            varying vec3 vColor;
+            void main() {
+                vec2 d = gl_PointCoord - vec2(0.5);
+                float dist = length(d);
+                if (dist > 0.5) discard;
+                float alpha = smoothstep(0.5, 0.05, dist);
+                gl_FragColor = vec4(vColor, alpha);
+            }
+        """
+
         private const val EARTH_VERTEX_SHADER = """
             uniform mat4 uMvpMatrix;
             attribute vec3 aPosition;
@@ -688,25 +939,77 @@ private class Earth3DRenderer(
 
         private const val EARTH_FRAGMENT_SHADER = """
             precision mediump float;
-            uniform sampler2D uTexture;
+            uniform sampler2D uDayTexture;
+            uniform sampler2D uNightTexture;
             uniform vec3 uSunDir;
             uniform vec3 uCameraDir;
             varying vec3 vNormal;
             varying vec2 vTexCoord;
             void main() {
-                vec4 texColor = texture2D(uTexture, vTexCoord);
+                vec3 dayTex = texture2D(uDayTexture, vTexCoord).rgb;
+                vec3 nightTex = texture2D(uNightTexture, vTexCoord).rgb;
                 vec3 n = normalize(vNormal);
                 vec3 sun = normalize(uSunDir);
+                vec3 camDir = normalize(uCameraDir);
+
                 float ndotl = dot(n, sun);
-                float dayFactor = smoothstep(-0.14, 0.22, ndotl);
-                float terminator = exp(-ndotl * ndotl * 24.0);
-                vec3 halfVec = normalize(sun + normalize(uCameraDir));
-                float spec = pow(max(dot(n, halfVec), 0.0), 24.0) * smoothstep(0.05, 0.35, ndotl);
-                vec3 dayColor = texColor.rgb * (0.72 + 0.48 * max(ndotl, 0.0)) + vec3(0.10, 0.20, 0.34) * spec;
-                vec3 nightColor = texColor.rgb * 0.28 + vec3(0.015, 0.028, 0.055);
+                float dayFactor = smoothstep(-0.18, 0.24, ndotl);
+                float terminator = exp(-ndotl * ndotl * 26.0);
+
+                float oceanMask = smoothstep(0.03, 0.14, dayTex.b - max(dayTex.r, dayTex.g))
+                    * smoothstep(0.55, 0.25, dayTex.r + dayTex.g);
+
+                vec3 halfVec = normalize(sun + camDir);
+                float fresnel = pow(clamp(1.0 - max(dot(n, camDir), 0.0), 0.0, 1.0), 3.0);
+                float spec = pow(max(dot(n, halfVec), 0.0), 42.0)
+                    * smoothstep(0.02, 0.35, ndotl)
+                    * oceanMask
+                    * (0.45 + 0.55 * fresnel);
+
+                vec3 dayColor = dayTex * (0.28 + 0.88 * max(ndotl, 0.0)) + vec3(0.55, 0.72, 0.92) * spec;
+                dayColor = mix(dayColor, vec3(0.28, 0.58, 0.95), fresnel * 0.28 * max(ndotl + 0.2, 0.0));
+
+                vec3 nightAmbient = dayTex * vec3(0.06, 0.09, 0.16);
+                vec3 cityLights = nightTex * vec3(1.55, 1.38, 1.05);
+                vec3 nightColor = nightAmbient + cityLights;
+
                 vec3 color = mix(nightColor, dayColor, dayFactor);
-                color += vec3(0.18, 0.09, 0.04) * terminator * 0.32;
+                color += vec3(0.28, 0.11, 0.04) * terminator * 0.36;
                 gl_FragColor = vec4(color, 1.0);
+            }
+        """
+
+        private const val CLOUDS_VERTEX_SHADER = """
+            uniform mat4 uMvpMatrix;
+            uniform float uCloudOffset;
+            attribute vec3 aPosition;
+            attribute vec2 aTexCoord;
+            varying vec3 vNormal;
+            varying vec2 vTexCoord;
+            void main() {
+                vNormal = normalize(aPosition);
+                vTexCoord = vec2(aTexCoord.x + uCloudOffset, aTexCoord.y);
+                gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
+            }
+        """
+
+        private const val CLOUDS_FRAGMENT_SHADER = """
+            precision mediump float;
+            uniform sampler2D uCloudsTexture;
+            uniform vec3 uSunDir;
+            varying vec3 vNormal;
+            varying vec2 vTexCoord;
+            void main() {
+                float cloud = smoothstep(0.20, 0.78, texture2D(uCloudsTexture, vTexCoord).r);
+                if (cloud < 0.02) discard;
+                float ndotl = dot(normalize(vNormal), normalize(uSunDir));
+                float sunLight = smoothstep(-0.18, 0.32, ndotl);
+                float terminator = exp(-ndotl * ndotl * 24.0);
+                vec3 dayCloud = vec3(0.95, 0.97, 1.0);
+                vec3 nightCloud = vec3(0.14, 0.20, 0.34);
+                vec3 cloudColor = mix(nightCloud, dayCloud, sunLight) + vec3(0.22, 0.11, 0.05) * terminator;
+                float alpha = cloud * mix(0.14, 0.68, sunLight);
+                gl_FragColor = vec4(cloudColor, alpha);
             }
         """
 
@@ -727,9 +1030,10 @@ private class Earth3DRenderer(
             varying vec3 vNormal;
             void main() {
                 vec3 n = normalize(vNormal);
-                float rim = pow(clamp(1.0 - max(dot(n, normalize(uCameraDir)), 0.0), 0.0, 1.0), 3.0);
-                float sunBias = 0.45 + 0.55 * smoothstep(-0.4, 0.6, dot(n, normalize(uSunDir)));
-                gl_FragColor = vec4(0.28, 0.64, 1.0, rim * 0.68 * sunBias);
+                float ndotv = clamp(dot(n, normalize(uCameraDir)), 0.0, 1.0);
+                float rim = pow(1.0 - ndotv, 3.2) * smoothstep(1.0, 0.3, 1.0 - ndotv);
+                float sunBias = 0.28 + 0.72 * smoothstep(-0.35, 0.55, dot(n, normalize(uSunDir)));
+                gl_FragColor = vec4(0.30, 0.66, 1.0, rim * 0.62 * sunBias);
             }
         """
 
@@ -762,14 +1066,19 @@ private class Earth3DRenderer(
         private const val POINT_FRAGMENT_SHADER = """
             precision mediump float;
             uniform vec4 uColor;
+            uniform float uIsSelected;
+            uniform float uPulse;
             void main() {
                 vec2 d = gl_PointCoord - vec2(0.5);
                 float dist = length(d);
                 if (dist > 0.5) discard;
-                float core = 1.0 - smoothstep(0.14, 0.26, dist);
-                float glow = pow(max(0.0, 1.0 - dist * 2.0), 1.8);
-                vec3 rgb = mix(uColor.rgb * 0.9, vec3(1.0), core * 0.85);
-                gl_FragColor = vec4(rgb, clamp(core + glow * 0.65, 0.0, 1.0) * uColor.a);
+                float core = 1.0 - smoothstep(0.11, 0.21, dist);
+                float glow = pow(max(0.0, 1.0 - dist * 2.1), 2.2) * 0.65;
+                float ringRadius = 0.33 + 0.07 * uPulse;
+                float ring = uIsSelected * (1.0 - smoothstep(0.0, 0.045, abs(dist - ringRadius))) * 0.85;
+                vec3 rgb = mix(uColor.rgb, vec3(1.0), core * 0.82);
+                float alpha = clamp(core + glow + ring, 0.0, 1.0) * uColor.a;
+                gl_FragColor = vec4(rgb, alpha);
             }
         """
     }
@@ -790,13 +1099,28 @@ private class InteractiveEarthSurfaceView(
     private var downTimeMs = 0L
     private var movedDistancePx = 0f
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
+    private var wasScaling = false
+    private var multiTouchCooldownUntilMs = 0L
+    private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val scaleDetector = ScaleGestureDetector(
         context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                wasScaling = true
+                renderer.cancelVelocity()
+                return true
+            }
+
             override fun onScale(detector: ScaleGestureDetector): Boolean {
+                renderer.cancelVelocity()
                 renderer.zoomBy(detector.scaleFactor)
                 return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                multiTouchCooldownUntilMs = SystemClock.uptimeMillis() + 140L
+                renderer.cancelVelocity()
             }
         }
     )
@@ -804,33 +1128,51 @@ private class InteractiveEarthSurfaceView(
     init {
         setEGLContextClientVersion(2)
         setRenderer(renderer)
-        renderMode = RENDERMODE_CONTINUOUSLY
+        renderMode = RENDERMODE_WHEN_DIRTY
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
+        val now = SystemClock.uptimeMillis()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                renderer.cancelVelocity()
+                wasScaling = false
                 activePointerId = event.getPointerId(0)
                 downX = event.x
                 downY = event.y
                 lastX = event.x
                 lastY = event.y
-                downTimeMs = System.currentTimeMillis()
+                downTimeMs = now
                 movedDistancePx = 0f
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                wasScaling = true
+                movedDistancePx = 999f
+                renderer.cancelVelocity()
+                val idx = event.findPointerIndex(activePointerId)
+                if (idx >= 0) {
+                    lastX = event.getX(idx)
+                    lastY = event.getY(idx)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                if (!scaleDetector.isInProgress) {
-                    val idx = event.findPointerIndex(activePointerId)
-                    if (idx >= 0) {
-                        val x = event.getX(idx)
-                        val y = event.getY(idx)
-                        val dx = x - lastX
-                        val dy = y - lastY
+                val idx = event.findPointerIndex(activePointerId)
+                if (idx >= 0) {
+                    val x = event.getX(idx)
+                    val y = event.getY(idx)
+                    if (scaleDetector.isInProgress || event.pointerCount > 1 || now < multiTouchCooldownUntilMs) {
+                        renderer.cancelVelocity()
+                        lastX = x
+                        lastY = y
+                    } else {
+                        val dx = (x - lastX).coerceIn(-72f, 72f)
+                        val dy = (y - lastY).coerceIn(-72f, 72f)
                         movedDistancePx += hypot(dx, dy)
-                        if (abs(dx) > 0.1f || abs(dy) > 0.1f) {
+                        if (abs(dx) > 0.25f || abs(dy) > 0.25f) {
                             onUserDrag()
                             renderer.dragByPixels(dx, dy)
                         }
@@ -839,20 +1181,42 @@ private class InteractiveEarthSurfaceView(
                     }
                 }
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val pointerIndex = event.actionIndex
+                val pointerId = event.getPointerId(pointerIndex)
+                val newIndex = if (pointerIndex == 0) 1 else 0
+                if (newIndex < event.pointerCount) {
+                    if (pointerId == activePointerId) {
+                        activePointerId = event.getPointerId(newIndex)
+                    }
+                    val activeIdx = event.findPointerIndex(activePointerId).takeIf { it >= 0 } ?: newIndex
+                    lastX = event.getX(activeIdx)
+                    lastY = event.getY(activeIdx)
+                }
+                multiTouchCooldownUntilMs = now + 140L
+                renderer.cancelVelocity()
+            }
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                val duration = System.currentTimeMillis() - downTimeMs
-                if (movedDistancePx < 24f && duration < 320L && !scaleDetector.isInProgress) {
+                val duration = now - downTimeMs
+                val tapMaxDist = max(24f, touchSlopPx * 1.5f)
+                if (!wasScaling && movedDistancePx < tapMaxDist && duration < 320L &&
+                    !scaleDetector.isInProgress && now >= multiTouchCooldownUntilMs
+                ) {
+                    renderer.cancelVelocity()
                     val picked = renderer.pickSatelliteAt(event.x, event.y, pickRadiusPx)
                     if (picked != null) {
                         onSatelliteTapped(picked)
                     }
                 }
                 activePointerId = MotionEvent.INVALID_POINTER_ID
+                wasScaling = false
             }
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
+                renderer.cancelVelocity()
                 activePointerId = MotionEvent.INVALID_POINTER_ID
+                wasScaling = false
             }
         }
         return true
@@ -860,7 +1224,7 @@ private class InteractiveEarthSurfaceView(
 }
 
 @Composable
-fun Earth3DGlobeView(
+internal fun Earth3DGlobeView(
     satellites: List<SatelliteLiveState>,
     selectedNoradId: Int?,
     trackedNoradId: Int?,
@@ -868,17 +1232,48 @@ fun Earth3DGlobeView(
     onUserDrag: () -> Unit,
     onResetCamera: () -> Unit,
     modifier: Modifier = Modifier,
-    isActive: Boolean = true
+    isActive: Boolean = true,
+    allowFullscreen: Boolean = true,
+    isFullscreen: Boolean = false,
+    onDismissFullscreen: (() -> Unit)? = null,
+    cameraMemory: EarthCameraMemory? = null
+) {
+    Earth3DGlobeViewInternal(
+        satellites = satellites,
+        selectedNoradId = selectedNoradId,
+        trackedNoradId = trackedNoradId,
+        onSatelliteSelected = onSatelliteSelected,
+        onUserDrag = onUserDrag,
+        onResetCamera = onResetCamera,
+        modifier = modifier,
+        isActive = isActive,
+        allowFullscreen = allowFullscreen,
+        isFullscreen = isFullscreen,
+        initialCamera = cameraMemory?.state,
+        cameraMemory = cameraMemory,
+        onDismissWithCamera = { onDismissFullscreen?.invoke() }
+    )
+}
+
+@Composable
+private fun Earth3DGlobeViewInternal(
+    satellites: List<SatelliteLiveState>,
+    selectedNoradId: Int?,
+    trackedNoradId: Int?,
+    onSatelliteSelected: (Int) -> Unit,
+    onUserDrag: () -> Unit,
+    onResetCamera: () -> Unit,
+    modifier: Modifier = Modifier,
+    isActive: Boolean = true,
+    allowFullscreen: Boolean = true,
+    isFullscreen: Boolean = false,
+    initialCamera: EarthCameraState? = null,
+    cameraMemory: EarthCameraMemory? = null,
+    onDismissWithCamera: ((EarthCameraState) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    val clearColorArgb = MaterialTheme.colorScheme.surfaceContainerLowest.toArgb()
-    val oceanColorArgb = 0xFF0A2442.toInt()
-    val landColorArgb = MaterialTheme.colorScheme.secondaryContainer.toArgb()
-    val coastColorArgb = MaterialTheme.colorScheme.primary.toArgb()
-    val gridColorArgb = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f).toArgb()
 
     val stationColorVec = remember { floatArrayOf(0.32f, 0.85f, 1.0f) }
     val scienceColorVec = remember { floatArrayOf(0.45f, 0.94f, 0.68f) }
@@ -887,32 +1282,42 @@ fun Earth3DGlobeView(
     val renderer = remember {
         Earth3DRenderer(
             context = context.applicationContext,
-            clearColorArgb = clearColorArgb,
-            oceanColorArgb = oceanColorArgb,
-            landColorArgb = landColorArgb,
-            coastColorArgb = coastColorArgb,
-            gridColorArgb = gridColorArgb,
             stationColor = stationColorVec,
             scienceColor = scienceColorVec,
             selectedColor = selectedColorVec,
             density = density
-        )
+        ).apply {
+            if (initialCamera != null) {
+                setCameraState(initialCamera)
+            }
+        }
     }
 
     var hintDismissed by remember { mutableStateOf(false) }
+    var showAllOrbits by remember { mutableStateOf(false) }
+    var fullscreenCamera by remember { mutableStateOf<EarthCameraState?>(null) }
+    val isGlobeFullscreen = fullscreenCamera != null
+    val effectiveActive = isActive && (!isGlobeFullscreen || isFullscreen)
+    var hasOpenedGlobe by remember { mutableStateOf(false) }
+
+    LaunchedEffect(effectiveActive) {
+        if (effectiveActive) hasOpenedGlobe = true
+    }
 
     val glSurfaceRef = remember { mutableStateOf<InteractiveEarthSurfaceView?>(null) }
+    val currentOnUserDrag by rememberUpdatedState(onUserDrag)
+    val currentOnSatelliteSelected by rememberUpdatedState(onSatelliteSelected)
 
-    DisposableEffect(lifecycleOwner, isActive) {
-        val view = glSurfaceRef.value
-        if (isActive) {
-            view?.onResume()
-        } else {
-            view?.onPause()
+    DisposableEffect(renderer, cameraMemory) {
+        onDispose {
+            cameraMemory?.state = renderer.getCameraState()
         }
+    }
+
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> if (isActive) glSurfaceRef.value?.onResume()
+                Lifecycle.Event.ON_RESUME -> glSurfaceRef.value?.onResume()
                 Lifecycle.Event.ON_PAUSE -> glSurfaceRef.value?.onPause()
                 else -> Unit
             }
@@ -920,71 +1325,120 @@ fun Earth3DGlobeView(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            glSurfaceRef.value?.onPause()
         }
     }
 
-    val cornerPx = with(LocalDensity.current) { 24.dp.toPx() }
+    val cornerDp = if (isFullscreen) 0.dp else 24.dp
+    val cornerPx = with(LocalDensity.current) { cornerDp.toPx() }
     val pickRadiusPx = with(LocalDensity.current) { 36.dp.toPx() }
     val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    Box(
-        modifier = modifier.clip(RoundedCornerShape(24.dp))
-    ) {
-        AndroidView(
-            factory = { ctx ->
-                InteractiveEarthSurfaceView(
-                    context = ctx,
-                    renderer = renderer,
-                    pickRadiusPx = pickRadiusPx,
-                    onUserDrag = onUserDrag,
-                    onSatelliteTapped = { id ->
-                        hintDismissed = true
-                        onSatelliteSelected(id)
-                    }
-                ).apply {
-                    clipToOutline = true
-                    outlineProvider = object : ViewOutlineProvider() {
-                        override fun getOutline(view: View, outline: Outline) {
-                            outline.setRoundRect(0, 0, view.width, view.height, cornerPx)
-                        }
-                    }
-                    glSurfaceRef.value = this
-                }
-            },
-            update = { view ->
-                renderer.updateScene(satellites, selectedNoradId, trackedNoradId)
-                if (isActive) {
-                    view.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                } else {
-                    view.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+    val containerModifier = if (isFullscreen) {
+        modifier
+            .fillMaxSize()
+            .background(Color(0xFF060911))
+    } else {
+        modifier
+            .clip(RoundedCornerShape(cornerDp))
+            .background(Color(0xFF060911))
+            .border(1.dp, outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(cornerDp))
+    }
 
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = surfaceHigh.copy(alpha = 0.86f),
-            border = BorderStroke(0.8.dp, outlineVariant.copy(alpha = 0.4f)),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(12.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+    Box(modifier = containerModifier) {
+        if (effectiveActive || hasOpenedGlobe) {
+            AndroidView(
+                factory = { ctx ->
+                    InteractiveEarthSurfaceView(
+                        context = ctx,
+                        renderer = renderer,
+                        pickRadiusPx = pickRadiusPx,
+                        onUserDrag = {
+                            hintDismissed = true
+                            currentOnUserDrag()
+                        },
+                        onSatelliteTapped = { id ->
+                            hintDismissed = true
+                            currentOnSatelliteSelected(id)
+                        }
+                    ).apply {
+                        if (!isFullscreen) {
+                            clipToOutline = true
+                            outlineProvider = object : ViewOutlineProvider() {
+                                override fun getOutline(view: View, outline: Outline) {
+                                    outline.setRoundRect(0, 0, view.width, view.height, cornerPx)
+                                }
+                            }
+                        }
+                        glSurfaceRef.value = this
+                    }
+                },
+                update = { view ->
+                    renderer.updateScene(satellites, selectedNoradId, trackedNoradId, showAllOrbits)
+                    val mode = if (effectiveActive) {
+                        GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                    } else {
+                        GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                    }
+                    if (view.renderMode != mode) {
+                        view.renderMode = mode
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (isFullscreen) {
+            IconButton(
+                onClick = { onDismissWithCamera?.invoke(renderer.getCameraState()) },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = surfaceHigh.copy(alpha = 0.84f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .size(38.dp)
+                    .border(0.8.dp, outlineVariant.copy(alpha = 0.35f), CircleShape)
             ) {
-                LegendRow(color = Color(0xFF52D9FF), label = "Stations & Telescopes")
-                LegendRow(color = Color(0xFF73F0AD), label = "Science & Weather")
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Exit fullscreen",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else if (allowFullscreen) {
+            IconButton(
+                onClick = {
+                    val snap = renderer.getCameraState()
+                    fullscreenCamera = snap.copy(
+                        distance = snap.distance.coerceIn(DEFAULT_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+                    )
+                },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = surfaceHigh.copy(alpha = 0.84f),
+                    contentColor = primaryColor
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(36.dp)
+                    .border(0.8.dp, outlineVariant.copy(alpha = 0.35f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Fullscreen,
+                    contentDescription = "Fullscreen 3D globe",
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
                 .padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -999,10 +1453,12 @@ fun Earth3DGlobeView(
                     onResetCamera()
                 },
                 colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = surfaceHigh.copy(alpha = 0.9f),
+                    containerColor = surfaceHigh.copy(alpha = 0.84f),
                     contentColor = primaryColor
                 ),
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier
+                    .size(36.dp)
+                    .border(0.8.dp, outlineVariant.copy(alpha = 0.35f), CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.Default.MyLocation,
@@ -1010,14 +1466,43 @@ fun Earth3DGlobeView(
                     modifier = Modifier.size(18.dp)
                 )
             }
+            IconButton(
+                onClick = { showAllOrbits = !showAllOrbits },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = if (showAllOrbits) {
+                        primaryColor.copy(alpha = 0.24f)
+                    } else {
+                        surfaceHigh.copy(alpha = 0.84f)
+                    },
+                    contentColor = if (showAllOrbits) {
+                        primaryColor
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                ),
+                modifier = Modifier
+                    .size(36.dp)
+                    .border(
+                        0.8.dp,
+                        if (showAllOrbits) primaryColor.copy(alpha = 0.6f) else outlineVariant.copy(alpha = 0.35f),
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Timeline,
+                    contentDescription = "Toggle all orbital rings",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Surface(
                 shape = CircleShape,
-                color = surfaceHigh.copy(alpha = 0.9f),
-                border = BorderStroke(0.8.dp, outlineVariant.copy(alpha = 0.4f))
+                color = surfaceHigh.copy(alpha = 0.84f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(0.8.dp, outlineVariant.copy(alpha = 0.35f))
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { renderer.setZoomStep(-0.45f) },
+                        onClick = { renderer.setZoomStep(-0.36f) },
                         modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
@@ -1026,8 +1511,12 @@ fun Earth3DGlobeView(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                    HorizontalDivider(
+                        modifier = Modifier.width(18.dp),
+                        color = outlineVariant.copy(alpha = 0.3f)
+                    )
                     IconButton(
-                        onClick = { renderer.setZoomStep(0.45f) },
+                        onClick = { renderer.setZoomStep(0.36f) },
                         modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
@@ -1040,17 +1529,22 @@ fun Earth3DGlobeView(
             }
         }
 
-        if (!hintDismissed) {
+        AnimatedVisibility(
+            visible = !hintDismissed,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
+                .padding(12.dp)
+        ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = surfaceHigh.copy(alpha = 0.85f),
-                border = BorderStroke(0.8.dp, outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(12.dp)
+                color = surfaceHigh.copy(alpha = 0.78f),
+                border = BorderStroke(0.8.dp, outlineVariant.copy(alpha = 0.32f))
             ) {
                 Text(
-                    text = "Drag to rotate • Tap satellite for info",
+                    text = "Drag to spin • Pinch to zoom • Tap dot",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 11.sp,
@@ -1060,23 +1554,63 @@ fun Earth3DGlobeView(
             }
         }
     }
-}
 
-@Composable
-private fun LegendRow(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 10.sp
-        )
+    if (!isFullscreen && fullscreenCamera != null) {
+        Dialog(
+            onDismissRequest = { fullscreenCamera = null },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            val activity = context as? Activity
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            DisposableEffect(dialogWindow, activity) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                dialogWindow?.let { win ->
+                    WindowCompat.setDecorFitsSystemWindows(win, false)
+                    val controller = WindowCompat.getInsetsController(win, win.decorView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                activity?.window?.let { win ->
+                    val controller = WindowCompat.getInsetsController(win, win.decorView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+                onDispose {
+                    restoreActivityOrientation(activity)
+                    dialogWindow?.let { win ->
+                        WindowCompat.getInsetsController(win, win.decorView)
+                            .show(WindowInsetsCompat.Type.systemBars())
+                    }
+                    activity?.window?.let { win ->
+                        WindowCompat.getInsetsController(win, win.decorView)
+                            .show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
+            }
+
+            Earth3DGlobeViewInternal(
+                satellites = satellites,
+                selectedNoradId = selectedNoradId,
+                trackedNoradId = trackedNoradId,
+                onSatelliteSelected = onSatelliteSelected,
+                onUserDrag = onUserDrag,
+                onResetCamera = onResetCamera,
+                modifier = Modifier.fillMaxSize(),
+                isActive = isActive,
+                allowFullscreen = false,
+                isFullscreen = true,
+                initialCamera = fullscreenCamera,
+                onDismissWithCamera = { returnedCamera ->
+                    renderer.setCameraState(returnedCamera)
+                    fullscreenCamera = null
+                }
+            )
+        }
     }
 }

@@ -1,5 +1,8 @@
 package space.o4bit.projectasteria.ui.components.settings
 
+import space.o4bit.projectasteria.data.preferences.ThemeMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -10,14 +13,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BubbleChart
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Grid3x3
@@ -61,14 +62,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,13 +73,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.ui.components.AnimatedBackground
 import space.o4bit.projectasteria.ui.components.BackgroundType
 import space.o4bit.projectasteria.ui.components.RandomInterval
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent.Companion.backgroundOver
-import space.o4bit.projectasteria.util.darken
-import space.o4bit.projectasteria.util.toColorOrNull
 
 @Composable
 fun ModernIconOptionCard(
@@ -99,7 +95,7 @@ fun ModernIconOptionCard(
     val backgroundColor by animateColorAsState(
         targetValue = when {
             !enabled -> MaterialTheme.colorScheme.surface.copy(alpha = 0.25f)
-            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
             else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
         },
         animationSpec = tween(200),
@@ -116,8 +112,8 @@ fun ModernIconOptionCard(
     )
     val contentColor by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-            selected -> MaterialTheme.colorScheme.primary
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+            selected -> MaterialTheme.colorScheme.onPrimaryContainer
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = tween(200),
@@ -128,7 +124,7 @@ fun ModernIconOptionCard(
         modifier = modifier
             .height(64.dp)
             .clip(shape)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         shape = shape,
         color = backgroundColor,
         border = BorderStroke(if (selected && enabled) 2.dp else 1.dp, borderColor)
@@ -156,10 +152,7 @@ fun ModernIconOptionCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(8.dp)
-                    .semantics(mergeDescendants = true) {
-                        role = Role.RadioButton
-                    },
+                    .padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
             ) {
@@ -184,72 +177,15 @@ fun ModernIconOptionCard(
 }
 
 @Composable
-fun CompactOptionCard(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    Surface(
-        modifier = modifier.height(56.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-        ),
-        onClick = onClick,
-        enabled = enabled
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .semantics(mergeDescendants = true) { role = Role.RadioButton },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp).let { if (!enabled) it.alpha(0.5f) else it }
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.let { if (!enabled) it.alpha(0.5f) else it }
-            )
-        }
-    }
-}
-
-@Composable
 fun ThemeSelector(
-    followSystem: Boolean,
-    isDarkMode: Boolean,
-    pureBlack: Boolean,
+    selectedMode: ThemeMode,
     dynamicColor: Boolean,
-    onFollowSystemChanged: (Boolean) -> Unit,
-    onDarkModeChanged: (Boolean) -> Unit,
-    onPureBlackChanged: (Boolean) -> Unit,
+    onThemeModeChanged: (ThemeMode) -> Unit,
     onDynamicColorChanged: (Boolean) -> Unit
 ) {
     val shape = remember { RoundedCornerShape(16.dp) }
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val selectedMode = when {
-        followSystem -> "SYSTEM"
-        isDarkMode && pureBlack -> "BLACK"
-        isDarkMode -> "DARK"
-        else -> "LIGHT"
-    }
+    val canFitFourColumns = LocalConfiguration.current.screenWidthDp >= 424 && LocalDensity.current.fontScale <= 1.2f
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -264,7 +200,7 @@ fun ThemeSelector(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Theme Mode",
+                text = stringResource(R.string.ui_theme_mode),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -273,41 +209,19 @@ fun ThemeSelector(
 
             val modes = remember {
                 listOf(
-                    Triple("SYSTEM", "System", Icons.Outlined.Contrast),
-                    Triple("LIGHT", "Light", Icons.Outlined.LightMode),
-                    Triple("DARK", "Dark", Icons.Outlined.DarkMode),
-                    Triple("BLACK", "AMOLED", Icons.Outlined.NightsStay)
+                    Triple(ThemeMode.SYSTEM, R.string.ui_theme_system, Icons.Outlined.Contrast),
+                    Triple(ThemeMode.LIGHT, R.string.ui_theme_light, Icons.Outlined.LightMode),
+                    Triple(ThemeMode.DARK, R.string.ui_theme_dark, Icons.Outlined.DarkMode),
+                    Triple(ThemeMode.AMOLED, R.string.ui_theme_amoled, Icons.Outlined.NightsStay)
                 )
             }
 
-            OptionGrid(items = modes, columns = 4) { (key, label, icon), cellModifier ->
+            OptionGrid(modes, if (canFitFourColumns) 4 else 2, Modifier.selectableGroup()) { (key, label, icon), cellModifier ->
                 ModernIconOptionCard(
                     selected = selectedMode == key,
-                    onClick = {
-                        when (key) {
-                            "SYSTEM" -> {
-                                onFollowSystemChanged(true)
-                                onPureBlackChanged(false)
-                            }
-                            "LIGHT" -> {
-                                onFollowSystemChanged(false)
-                                onDarkModeChanged(false)
-                                onPureBlackChanged(false)
-                            }
-                            "DARK" -> {
-                                onFollowSystemChanged(false)
-                                onDarkModeChanged(true)
-                                onPureBlackChanged(false)
-                            }
-                            "BLACK" -> {
-                                onFollowSystemChanged(false)
-                                onDarkModeChanged(true)
-                                onPureBlackChanged(true)
-                            }
-                        }
-                    },
+                    onClick = { onThemeModeChanged(key) },
                     icon = icon,
-                    label = label,
+                    label = stringResource(label),
                     modifier = cellModifier,
                     showCheckmark = true
                 )
@@ -319,7 +233,7 @@ fun ThemeSelector(
                 )
 
                 Text(
-                    text = "Color Style",
+                    text = stringResource(R.string.ui_color_style),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -328,81 +242,22 @@ fun ThemeSelector(
 
                 val styles = remember {
                     listOf(
-                        Triple(false, "Custom / Default", Icons.Outlined.Palette),
-                        Triple(true, "Material You", Icons.Outlined.AutoAwesome)
+                        Triple(false, R.string.ui_color_default, Icons.Outlined.Palette),
+                        Triple(true, R.string.ui_color_material_you, Icons.Outlined.AutoAwesome)
                     )
                 }
 
-                OptionGrid(items = styles, columns = 2) { (isMaterialYou, label, icon), cellModifier ->
+                OptionGrid(styles, 2, Modifier.selectableGroup()) { (isMaterialYou, label, icon), cellModifier ->
                     ModernIconOptionCard(
                         selected = dynamicColor == isMaterialYou,
                         onClick = { onDynamicColorChanged(isMaterialYou) },
                         icon = icon,
-                        label = label,
+                        label = stringResource(label),
                         modifier = cellModifier,
                         showCheckmark = true
                     )
                 }
             }
-        }
-    }
-}
-
-val THEME_PRESET_COLORS = listOf(
-    Color(0xFF6750A4), Color(0xFF386641), Color(0xFF0061A4), Color(0xFF8E24AA),
-    Color(0xFFEF6C00), Color(0xFF00897B), Color(0xFFD81B60), Color(0xFF5C6BC0),
-    Color(0xFF43A047), Color(0xFFFF7043), Color(0xFF1DE9B6), Color(0xFFFFC400),
-    Color(0xFF00B8D4), Color(0xFFBA68C8)
-)
-
-@Composable
-fun AccentColorSelector(
-    selectedColorHex: String?,
-    onColorSelected: (Color?) -> Unit,
-    dynamicColorEnabled: Boolean
-) {
-    val columns = 7
-    val selectedArgb = selectedColorHex.toColorOrNull()?.toArgb()
-    val isEnabled = !dynamicColorEnabled
-    SectionCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            THEME_PRESET_COLORS.chunked(columns).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    row.forEach { preset ->
-                        val isSelected = selectedArgb != null && preset.toArgb() == selectedArgb
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(
-                                    width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) preset.darken(0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .background(preset.copy(alpha = if (isEnabled) 1f else 0.5f), RoundedCornerShape(12.dp))
-                                .clickable(enabled = isEnabled) { if (isEnabled) onColorSelected(preset) }
-                        )
-                    }
-                    repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-                }
-            }
-            CompactOptionCard(
-                selected = selectedArgb == null,
-                onClick = { if (isEnabled) onColorSelected(null) },
-                icon = Icons.Outlined.Close,
-                label = "Default Tone",
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isEnabled
-            )
         }
     }
 }
@@ -666,6 +521,8 @@ fun getBackgroundIcon(type: BackgroundType): ImageVector = when (type) {
     BackgroundType.CIRCLES -> Icons.Outlined.Circle
     BackgroundType.RINGS -> Icons.Outlined.RadioButtonUnchecked
     BackgroundType.MESH -> Icons.Outlined.Grid3x3
+    BackgroundType.NEBULA_FLOW -> Icons.Outlined.BubbleChart
+    BackgroundType.SIGNAL_RAIN -> Icons.Outlined.Grid3x3
     BackgroundType.SHAPES -> Icons.Outlined.Pentagon
     BackgroundType.GRID -> Icons.Outlined.Apps
     BackgroundType.PARTICLES -> Icons.Outlined.BubbleChart

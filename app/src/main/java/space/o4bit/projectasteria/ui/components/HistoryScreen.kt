@@ -1,4 +1,6 @@
 package space.o4bit.projectasteria.ui.components
+import space.o4bit.projectasteria.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,18 +28,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +47,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.ui.window.Dialog
 import java.time.Instant
@@ -188,7 +185,7 @@ fun HistoryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                    AsteriaLoadingIndicator(size = 36.dp, contained = false)
                     Text(
                         text = "Loading APOD...",
                         style = MaterialTheme.typography.bodyLarge
@@ -202,15 +199,10 @@ fun HistoryScreen(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Previous APODs") },
+            AsteriaHeader(
+                title = { AsteriaTopBarTitle(stringResource(R.string.ui_previous_apods)) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
+                    AsteriaBackButton(onClick = onNavigateUp)
                 },
                 actions = {
                     IconButton(onClick = { showDatePicker = true }) {
@@ -219,25 +211,15 @@ fun HistoryScreen(
                             contentDescription = "Select APOD by date"
                         )
                     }
-                    FilterChip(
+                    AsteriaFilterChip(
                         selected = showFavoritesOnly,
                         onClick = { showFavoritesOnly = !showFavoritesOnly },
-                        label = { Text("Favorites") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (showFavoritesOnly) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (showFavoritesOnly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
+                        label = "Favorites",
+                        leadingIcon = if (showFavoritesOnly) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        leadingIconTint = if (showFavoritesOnly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 8.dp)
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                )
+                }
             )
         }
     ) { innerPadding ->
@@ -386,7 +368,7 @@ fun HistoryScreen(
                             loadState.refresh is LoadState.Loading -> {
                                 item {
                                     Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator()
+                                        AsteriaLoadingIndicator()
                                     }
                                 }
                             }
@@ -408,7 +390,7 @@ fun HistoryScreen(
                             loadState.append is LoadState.Loading -> {
                                 item {
                                     Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                        AsteriaLoadingIndicator(size = 32.dp, contained = false)
                                     }
                                 }
                             }

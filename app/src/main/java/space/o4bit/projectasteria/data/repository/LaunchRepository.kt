@@ -59,10 +59,25 @@ class LaunchRepository(
         if (cached != null) return@withContext cached
         val entity = runCatching {
             launchService.getLaunchById(launchId).toEntity()
+        }.getOrNull() ?: runCatching {
+            val prodUrl = "${SpaceLaunchService.PROD_BASE_URL}launch/$launchId/"
+            launchService.getLaunchByUrl(prodUrl).toEntity()
         }.getOrNull() ?: return@withContext null
         if (entity.id.isBlank()) return@withContext null
-        launchDao.insertLaunches(listOf(entity))
+        val isCompletedPastLaunch = isCompletedOrPastLaunch(entity)
+        if (!isCompletedPastLaunch) {
+            launchDao.insertLaunches(listOf(entity))
+        }
         entity
+    }
+
+    private fun isCompletedOrPastLaunch(entity: LaunchEntity): Boolean {
+        val statusLower = entity.statusName.lowercase()
+        val hasTerminalStatus = statusLower.contains("success") ||
+            statusLower.contains("failure") ||
+            statusLower.contains("partial")
+        val pastThresholdMs = System.currentTimeMillis() - 6L * 3600L * 1000L
+        return hasTerminalStatus || (entity.netMillis > 0L && entity.netMillis < pastThresholdMs)
     }
 
     private fun Launch.toEntity(): LaunchEntity {
@@ -71,9 +86,9 @@ class LaunchRepository(
         return LaunchEntity(
             id = id,
             name = name,
-            statusName = status.name,
-            statusDescription = status.description,
-            net = net,
+            statusName = status?.name ?: "Unknown",
+            statusDescription = status?.description ?: "",
+            net = net ?: "",
             providerName = launchServiceProvider?.name,
             padName = pad?.name,
             locationName = pad?.location?.name,

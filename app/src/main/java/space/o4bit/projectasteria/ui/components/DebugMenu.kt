@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.BuildConfig
 import space.o4bit.projectasteria.data.model.AstronomyPicture
 import space.o4bit.projectasteria.data.model.EnhancedAstronomyPicture
+import space.o4bit.projectasteria.notifications.PlatformPushManager
 import space.o4bit.projectasteria.utils.TestCrashActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -112,6 +113,24 @@ fun DebugMenuDialog(
                         }
                     }
                 )
+                if (PlatformPushManager.isSupported) {
+                    DebugDialogItem(
+                        icon = Icons.Default.ContentCopy,
+                        title = "Copy FCM Push Token",
+                        subtitle = "Copy device token for manual Firebase announcement tests (topic: asteria_updates)",
+                        onClick = {
+                            PlatformPushManager.fetchToken { token ->
+                                if (token != null) {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Asteria FCM Token", token))
+                                    Toast.makeText(context, "FCM token copied to clipboard", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "FCM token unavailable yet", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    )
+                }
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier.padding(vertical = 6.dp)

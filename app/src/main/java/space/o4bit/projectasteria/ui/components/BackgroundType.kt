@@ -6,6 +6,8 @@ enum class BackgroundType(val displayName: String) {
     CIRCLES("Circles"),
     RINGS("Rings"),
     MESH("Mesh"),
+    NEBULA_FLOW("Nebula Flow"),
+    SIGNAL_RAIN("Signal Rain"),
     GRID("Grid"),
     PARTICLES("Particles"),
     SHAPES("Shapes"),

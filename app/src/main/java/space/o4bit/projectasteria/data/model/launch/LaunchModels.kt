@@ -10,41 +10,41 @@ data class LaunchResponse(
 data class Launch(
     val id: String,
     val name: String,
-    val status: LaunchStatus,
-    val net: String,
-    @Json(name = "launch_service_provider") val launchServiceProvider: LaunchServiceProvider?,
-    val pad: Pad?,
-    val mission: Mission?,
-    val image: String?
+    val status: LaunchStatus? = null,
+    val net: String? = null,
+    @Json(name = "launch_service_provider") val launchServiceProvider: LaunchServiceProvider? = null,
+    val pad: Pad? = null,
+    val mission: Mission? = null,
+    val image: String? = null
 )
 @JsonClass(generateAdapter = true)
 data class LaunchStatus(
     val id: Int,
     val name: String,
-    val abbrev: String,
-    val description: String
+    val abbrev: String? = null,
+    val description: String? = null
 )
 @JsonClass(generateAdapter = true)
 data class LaunchServiceProvider(
     val id: Int,
     val name: String,
-    val type: String?
+    val type: String? = null
 )
 @JsonClass(generateAdapter = true)
 data class Pad(
     val id: Int,
-    val name: String,
-    val location: Location?
+    val name: String? = null,
+    val location: Location? = null
 )
 @JsonClass(generateAdapter = true)
 data class Location(
     val id: Int,
-    val name: String
+    val name: String? = null
 )
 @JsonClass(generateAdapter = true)
 data class Mission(
     val id: Int,
-    val name: String,
-    val description: String?,
-    val type: String?
+    val name: String? = null,
+    val description: String? = null,
+    val type: String? = null
 )

@@ -30,12 +30,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import space.o4bit.projectasteria.R
 
 @Composable
 fun InAppBrowserDialog(
@@ -84,6 +88,7 @@ fun InAppBrowserDialog(
     var hasError by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var showActions by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -158,33 +163,42 @@ fun InAppBrowserDialog(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
                             }
-                            IconButton(onClick = {
-                                hasError = false
-                                isLoading = true
-                                webViewRef?.reload()
-                            }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Reload")
-                            }
-                            IconButton(
-                                onClick = {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, currentUrl)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share URL"))
+                            Box {
+                                IconButton(onClick = { showActions = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.ui_browser_actions))
                                 }
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = "Share")
-                            }
-                            IconButton(
-                                onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {}
+                                DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ui_browser_reload)) },
+                                        leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                        onClick = {
+                                            showActions = false
+                                            hasError = false
+                                            isLoading = true
+                                            webViewRef?.reload()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ui_browser_share)) },
+                                        leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                        onClick = {
+                                            showActions = false
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, currentUrl)
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, null))
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ui_browser_external)) },
+                                        leadingIcon = { Icon(Icons.Default.OpenInBrowser, contentDescription = null) },
+                                        onClick = {
+                                            showActions = false
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))) }
+                                        }
+                                    )
                                 }
-                            ) {
-                                Icon(Icons.Default.OpenInBrowser, contentDescription = "Open in External Browser")
                             }
                         }
                         if (isLoading) {

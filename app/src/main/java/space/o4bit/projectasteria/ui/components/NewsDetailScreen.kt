@@ -1,5 +1,7 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.R
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,9 +41,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +89,7 @@ fun NewsDetailScreen(
     }
     val relatedLaunch by relatedLaunchFlow.collectAsStateWithLifecycle(initialValue = null)
     var showInAppBrowser by remember { mutableStateOf(false) }
+    var showImageViewer by remember(cacheKey) { mutableStateOf(false) }
 
     val currentArticle = article
     if (showInAppBrowser && currentArticle != null) {
@@ -98,26 +98,30 @@ fun NewsDetailScreen(
             onDismiss = { showInAppBrowser = false }
         )
     }
+    val detailImageUrl = currentArticle?.imageUrl?.takeIf { it.isNotBlank() }
+    if (showImageViewer && currentArticle != null && detailImageUrl != null) {
+        FullscreenImageDialog(
+            imageUrl = detailImageUrl,
+            title = currentArticle.title,
+            subtitle = currentArticle.newsSite.takeIf { it.isNotBlank() },
+            onDismiss = { showImageViewer = false }
+        )
+    }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
+    val detailScroll = rememberScrollState()
+    val hasScrolled by remember { derivedStateOf { detailScroll.value > 0 } }
+    AsteriaFrostedScaffold(
+        showHeaderBackdrop = hasScrolled,
+        topBar = { backdrop ->
+            AsteriaHeader(
+                backdrop = backdrop,
                 title = {
-                    Text(
-                        text = currentArticle?.newsSite?.takeIf { it.isNotBlank() } ?: "Article Details",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    AsteriaTopBarTitle(
+                        text = currentArticle?.newsSite?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_article_details)
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
+                    AsteriaBackButton(onClick = onBackClick)
                 },
                 actions = {
                     if (currentArticle != null) {
@@ -158,11 +162,7 @@ fun NewsDetailScreen(
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
         }
     ) { innerPadding ->
@@ -174,7 +174,7 @@ fun NewsDetailScreen(
                     .consumeWindowInsets(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                AsteriaLoadingIndicator()
             }
         } else {
             val contentTypeLabel = remember(currentArticle.contentType) {
@@ -186,16 +186,17 @@ fun NewsDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(detailScroll)
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 NewsArticleImage(
                     imageUrl = currentArticle.imageUrl,
                     contentDescription = currentArticle.title,
+                    onClick = { showImageViewer = true },
+                    showExpandBadge = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(240.dp)
@@ -359,7 +360,7 @@ fun NewsDetailScreen(
                             .height(50.dp)
                     ) {
                         Text(
-                            text = "Read Full Article",
+                            text = stringResource(R.string.ui_read_full_article),
                             fontWeight = FontWeight.SemiBold
                         )
                     }

@@ -193,6 +193,13 @@ object CelestialBodyImageProvider {
         return directImageById.containsKey(normName)
     }
 
+    fun resolveDirectPhotoUrl(body: CelestialBodyEntity): String? {
+        val normId = body.id.trim().lowercase()
+        directImageById[normId]?.let { return it }
+        val normName = body.englishName.trim().lowercase()
+        return directImageById[normName]
+    }
+
     fun resolveImageUrl(body: CelestialBodyEntity): String {
         if (body.imageUrl.isNotBlank()) return body.imageUrl
         return resolveImageUrl(
