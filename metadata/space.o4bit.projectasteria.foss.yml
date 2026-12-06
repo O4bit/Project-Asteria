@@ -5,9 +5,9 @@ AntiFeatures:
       data and imagery. Both are free to use but their server-side code is not open
       source.
   TetheredNet:
-    en-US: Relies on the NASA APOD API (apod.nasa.gov) for daily space pictures and
-      a self-hosted proxy (asteria.o4bit.space) to serve the data. The proxy source
-      code is open source (MIT) but the app depends on that specific server instance.
+    en-US: Relies on NASA APOD for daily space pictures through the AsteriaAPI proxy
+      (asteria.o4bit.dev). The proxy source is available under MIT at
+      https://github.com/O4bit/AsteriaAPI, while the app uses that hosted instance.
 Categories:
   - Science & Education
 License: MIT

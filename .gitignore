@@ -38,19 +38,9 @@ key.properties
 *.apk.idsig
 *.dex
 mapping.txt
-nasamirrorapi.tar.xz
-
-# --- Rust backend (separate repo / deploy) ---
-nasamirrorapi/target/
-nasamirrorapi/.wrangler/
-nasamirrorapi/node_modules/
-nasamirrorapi/build/
-nasamirrorapi/.dev.vars
-
 # --- Generated docs / changelogs ---
 CHANGELOG.md
 docs/crash_analytics.md
-/nasamirrorapi
 README.md
 README_HANDOFF.md
 REPRODUCIBLE_BUILDS.md
