@@ -76,9 +76,9 @@ def render_html(slide: dict, screenshot_uri: str, font_uri: str) -> str:
     width: 1080px;
     height: 1920px;
     overflow: hidden;
-    background: #050B1B;
+    background: #000000;
     font-family: 'Space Grotesk', 'Adwaita Sans', 'Noto Sans', sans-serif;
-    color: #F4F7FF;
+    color: #F4F4F6;
     -webkit-font-smoothing: antialiased;
   }}
   .canvas {{
@@ -89,23 +89,7 @@ def render_html(slide: dict, screenshot_uri: str, font_uri: str) -> str:
     flex-direction: column;
     align-items: center;
     padding: 86px 68px 52px 68px;
-    background:
-      radial-gradient(circle at 22% 18%, rgba(0, 176, 255, 0.16) 0%, rgba(0, 176, 255, 0) 48%),
-      radial-gradient(circle at 80% 34%, rgba(158, 123, 255, 0.14) 0%, rgba(158, 123, 255, 0) 45%),
-      radial-gradient(circle at 50% 62%, rgba(0, 140, 255, 0.18) 0%, rgba(5, 11, 27, 0) 58%),
-      linear-gradient(180deg, #050B1B 0%, #071026 52%, #0A1128 100%);
-  }}
-  .starfield {{
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background-image:
-      radial-gradient(1.5px 1.5px at 140px 160px, rgba(255, 255, 255, 0.35), transparent),
-      radial-gradient(1px 1px at 910px 210px, rgba(180, 225, 255, 0.4), transparent),
-      radial-gradient(1.5px 1.5px at 840px 560px, rgba(255, 255, 255, 0.25), transparent),
-      radial-gradient(1px 1px at 120px 780px, rgba(160, 210, 255, 0.3), transparent),
-      radial-gradient(1.5px 1.5px at 960px 1180px, rgba(255, 255, 255, 0.28), transparent),
-      radial-gradient(1px 1px at 105px 1420px, rgba(200, 220, 255, 0.32), transparent);
+    background: #000000;
   }}
   .header {{
     position: relative;
@@ -125,15 +109,14 @@ def render_html(slide: dict, screenshot_uri: str, font_uri: str) -> str:
     font-weight: 700;
     line-height: 1.12;
     letter-spacing: -0.025em;
-    color: #F4F7FF;
+    color: #F4F4F6;
     max-width: 944px;
-    text-shadow: 0 2px 18px rgba(0, 176, 255, 0.14);
   }}
   .subtitle {{
     font-size: 27px;
     font-weight: 400;
     line-height: 1.38;
-    color: #A7B7D6;
+    color: #9A9AA6;
     max-width: 830px;
   }}
   .phone-stage {{
@@ -147,31 +130,21 @@ def render_html(slide: dict, screenshot_uri: str, font_uri: str) -> str:
   }}
   .phone-glow {{
     position: relative;
-    padding: 2px;
-    border-radius: 56px;
-    background: linear-gradient(
-      145deg,
-      rgba(130, 210, 255, 0.32) 0%,
-      rgba(158, 123, 255, 0.16) 38%,
-      rgba(255, 255, 255, 0.06) 72%,
-      rgba(0, 176, 255, 0.18) 100%
-    );
-    box-shadow:
-      0 34px 80px rgba(0, 0, 0, 0.72),
-      0 0 72px rgba(0, 176, 255, 0.14);
+    border-radius: 54px;
+    box-shadow: 0 32px 72px rgba(0, 0, 0, 0.85);
   }}
   .phone-frame {{
     height: 1544px;
     padding: 15px;
     border-radius: 54px;
-    background: linear-gradient(165deg, #161C2C 0%, #0D1220 55%, #121828 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    background: #141418;
+    border: 1px solid rgba(255, 255, 255, 0.12);
   }}
   .phone-screen {{
     height: 100%;
     border-radius: 40px;
     overflow: hidden;
-    background: #050814;
+    background: #000000;
     border: 1px solid rgba(255, 255, 255, 0.06);
   }}
   .phone-screen img {{
@@ -184,7 +157,6 @@ def render_html(slide: dict, screenshot_uri: str, font_uri: str) -> str:
 </head>
 <body>
   <div class="canvas">
-    <div class="starfield"></div>
     <header class="header">
       <h1 class="title">{title}</h1>
       <p class="subtitle">{subtitle}</p>
@@ -230,9 +202,9 @@ def render_feature_graphic_html(
     width: 1024px;
     height: 500px;
     overflow: hidden;
-    background: #050B1B;
+    background: #000000;
     font-family: 'Space Grotesk', 'Adwaita Sans', 'Noto Sans', sans-serif;
-    color: #F4F7FF;
+    color: #F4F4F6;
     -webkit-font-smoothing: antialiased;
   }}
   .banner {{
@@ -243,21 +215,7 @@ def render_feature_graphic_html(
     align-items: center;
     justify-content: space-between;
     padding: 48px 56px;
-    background:
-      radial-gradient(circle at 18% 30%, rgba(0, 176, 255, 0.22) 0%, rgba(0, 176, 255, 0) 48%),
-      radial-gradient(circle at 78% 58%, rgba(158, 123, 255, 0.22) 0%, rgba(158, 123, 255, 0) 50%),
-      linear-gradient(135deg, #050B1B 0%, #07122B 55%, #0A1128 100%);
-  }}
-  .stars {{
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background-image:
-      radial-gradient(1.5px 1.5px at 85px 72px, rgba(255, 255, 255, 0.42), transparent),
-      radial-gradient(1px 1px at 260px 110px, rgba(160, 225, 255, 0.38), transparent),
-      radial-gradient(1.5px 1.5px at 440px 64px, rgba(255, 255, 255, 0.3), transparent),
-      radial-gradient(1px 1px at 510px 410px, rgba(160, 225, 255, 0.32), transparent),
-      radial-gradient(1.5px 1.5px at 140px 430px, rgba(255, 255, 255, 0.25), transparent);
+    background: #000000;
   }}
   .brand {{
     position: relative;
@@ -273,10 +231,8 @@ def render_feature_graphic_html(
     height: 104px;
     border-radius: 26px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.55),
-      0 0 36px rgba(0, 176, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
   }}
   .icon-wrap img {{
     width: 100%;
@@ -289,13 +245,13 @@ def render_feature_graphic_html(
     font-weight: 700;
     line-height: 1.05;
     letter-spacing: -0.03em;
-    color: #F4F7FF;
+    color: #F4F4F6;
   }}
   .brand-tagline {{
     font-size: 23px;
     font-weight: 400;
     line-height: 1.35;
-    color: #A9BBE0;
+    color: #9A9AA6;
   }}
   .pills {{
     display: flex;
@@ -306,11 +262,11 @@ def render_feature_graphic_html(
     padding: 7px 14px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(130, 210, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.02em;
-    color: #D8ECFF;
+    color: #E6E8EE;
   }}
   .preview-stage {{
     position: relative;
@@ -322,16 +278,16 @@ def render_feature_graphic_html(
     position: absolute;
     border-radius: 32px;
     padding: 9px;
-    background: linear-gradient(155deg, #1A2338 0%, #0D1322 100%);
-    border: 1px solid rgba(155, 215, 255, 0.24);
-    box-shadow: 0 24px 52px rgba(0, 0, 0, 0.65);
+    background: #141418;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 24px 52px rgba(0, 0, 0, 0.8);
   }}
   .card-phone-inner {{
     width: 100%;
     height: 100%;
     border-radius: 24px;
     overflow: hidden;
-    background: #050814;
+    background: #000000;
   }}
   .card-phone-inner img {{
     width: 100%;
@@ -354,15 +310,12 @@ def render_feature_graphic_html(
     left: 16px;
     top: 28px;
     transform: rotate(-4deg);
-    box-shadow:
-      0 28px 60px rgba(0, 0, 0, 0.78),
-      0 0 40px rgba(0, 176, 255, 0.16);
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.85);
   }}
 </style>
 </head>
 <body>
   <div class="banner">
-    <div class="stars"></div>
     <div class="brand">
       <div class="icon-wrap">
         <img src="{icon_uri}" alt="Project Asteria">
