@@ -45,6 +45,7 @@ object AnalyticsScreens {
     const val NEWS_DETAIL = "news_detail"
     const val OSS_LICENSES = "oss_licenses"
     const val WIDGET_LAUNCH_CONFIG = "widget_launch_config"
+    const val WIDGET_SATELLITE_CONFIG = "widget_satellite_config"
 }
 
 object AnalyticsEvents {

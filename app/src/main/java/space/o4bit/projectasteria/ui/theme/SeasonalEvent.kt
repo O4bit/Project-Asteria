@@ -3,6 +3,7 @@ package space.o4bit.projectasteria.ui.theme
 import space.o4bit.projectasteria.ui.components.BackgroundType
 import java.time.LocalDate
 import java.time.Month
+import java.time.MonthDay
 
 enum class SeasonalEvent(
     val displayName: String,
@@ -58,6 +59,16 @@ enum class SeasonalEvent(
                 (date.month == Month.JANUARY && date.dayOfMonth <= 7)
     }
 
+    fun endDate(date: LocalDate): LocalDate {
+        val finalDay = when (this) {
+            HALLOWEEN -> MonthDay.of(11, 1)
+            NEW_YEAR -> MonthDay.of(1, 1)
+            WINTER_HOLIDAYS -> MonthDay.of(1, 7)
+        }
+        val thisYear = finalDay.atYear(date.year)
+        return if (thisYear >= date) thisYear else finalDay.atYear(date.year + 1)
+    }
+
     fun greetingFor(date: LocalDate = LocalDate.now()): String {
         if (greetings.isEmpty()) return ""
         val seed = date.year * 1000 + date.dayOfYear + ordinal * 31
@@ -73,6 +84,6 @@ enum class SeasonalEvent(
             userChoice: BackgroundType,
             seasonalEnabled: Boolean
         ): BackgroundType =
-            if (seasonalEnabled && this != null) backgroundType else userChoice
+            if (seasonalEnabled && this != null && userChoice != BackgroundType.NONE) backgroundType else userChoice
     }
 }

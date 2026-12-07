@@ -1,14 +1,18 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import space.o4bit.projectasteria.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -70,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +89,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -161,6 +167,10 @@ fun LaunchScreen(
     val gridState = rememberLazyGridState()
     val snackbarHostState = remember { SnackbarHostState() }
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val isAtTop by remember(isTablet, gridState, listState) {
+        derivedStateOf { if (isTablet) !gridState.canScrollBackward else !listState.canScrollBackward }
+    }
+    val chromeState = rememberCollapsibleChromeState(isAtTop = { isAtTop })
 
     LaunchedEffect(Unit) {
         viewModel.refreshIfNeeded()
@@ -247,18 +257,18 @@ fun LaunchScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.statusBars,
+    AsteriaFloatingChromeScaffold(
+        freezeTopPadding = !chromeState.visible,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(bottom = LocalFloatingNavBarHeight.current)
             )
         },
-        topBar = {
+        topBar = { backdrop ->
             AsteriaHeader(
                 title = { AsteriaTopBarTitle(text = stringResource(R.string.ui_tab_launches)) },
+                backdrop = backdrop,
                 actions = {
                     IconButton(onClick = { showPinnedSheet = true }) {
                         if (pinnedIds.isNotEmpty()) {
@@ -284,205 +294,220 @@ fun LaunchScreen(
                     AsteriaSettingsIconButton(onClick = onSettingsClick)
                 }
             )
+        },
+        floatingControls = {
+            AnimatedVisibility(
+                visible = chromeState.visible,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                LaunchFilterAndSortStrip(
+                    selectedFilter = selectedFilter,
+                    pinnedCount = pinnedCount,
+                    reminderCount = reminderCount,
+                    sortLabel = stringResource(sortBy.labelRes),
+                    sortDirection = sortDirection,
+                    onSelectFilter = { selectedFilter = it },
+                    onOpenSortSheet = { showSortSheet = true },
+                    onToggleDirection = { viewModel.toggleDirection() }
+                )
+            }
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
+                .nestedScroll(chromeState.nestedScrollConnection)
         ) {
-            LaunchFilterAndSortStrip(
-                selectedFilter = selectedFilter,
-                pinnedCount = pinnedCount,
-                reminderCount = reminderCount,
-                sortLabel = stringResource(sortBy.labelRes),
-                sortDirection = sortDirection,
-                onSelectFilter = { selectedFilter = it },
-                onOpenSortSheet = { showSortSheet = true },
-                onToggleDirection = { viewModel.toggleDirection() }
-            )
+            val contentStateKey = when (uiState) {
+                is LaunchUiState.Loading -> "loading"
+                is LaunchUiState.Error -> "error"
+                is LaunchUiState.Success -> if (filteredLaunches.isEmpty()) "empty" else "content"
+            }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                val contentStateKey = when (uiState) {
-                    is LaunchUiState.Loading -> "loading"
-                    is LaunchUiState.Error -> "error"
-                    is LaunchUiState.Success -> if (filteredLaunches.isEmpty()) "empty" else "content"
-                }
-
-                AnimatedContent(
-                    targetState = uiState,
-                    contentKey = { contentStateKey },
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
-                    },
-                    label = "launch_screen_state"
-                ) { state ->
-                    when (state) {
-                        is LaunchUiState.Loading -> {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
+            AnimatedContent(
+                targetState = uiState,
+                contentKey = { contentStateKey },
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+                },
+                label = "launch_screen_state"
+            ) { state ->
+                when (state) {
+                    is LaunchUiState.Loading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsteriaLoadingIndicator(
+                                label = "Loading launch manifest..."
+                            )
+                        }
+                    }
+                    is LaunchUiState.Error -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                AsteriaLoadingIndicator(
-                                    label = "Loading launch manifest..."
+                                Icon(
+                                    imageVector = Icons.Default.RocketLaunch,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(44.dp)
                                 )
+                                Text(
+                                    text = state.message,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Button(onClick = { viewModel.refresh() }) {
+                                    Text("Retry")
+                                }
                             }
                         }
-                        is LaunchUiState.Error -> {
+                    }
+                    is LaunchUiState.Success -> {
+                        if (filteredLaunches.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .padding(innerPadding)
                                     .padding(24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.RocketLaunch,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(44.dp)
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(48.dp)
                                     )
                                     Text(
-                                        text = state.message,
-                                        style = MaterialTheme.typography.bodyLarge,
+                                        text = if (selectedFilter == LaunchQuickFilter.ALL) {
+                                            "No upcoming launches found."
+                                        } else {
+                                            "No ${selectedFilter.label.lowercase()} launches right now."
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Button(onClick = { viewModel.refresh() }) {
-                                        Text("Retry")
+                                    if (selectedFilter != LaunchQuickFilter.ALL) {
+                                        FilledTonalButton(onClick = { selectedFilter = LaunchQuickFilter.ALL }) {
+                                            Text("Show All Launches")
+                                        }
                                     }
                                 }
                             }
-                        }
-                        is LaunchUiState.Success -> {
-                            if (filteredLaunches.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(24.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        } else {
+                            AsteriaPullToRefreshBox(
+                                isRefreshing = isRefreshing,
+                                onRefresh = { viewModel.refresh() },
+                                indicatorPaddingTop = innerPadding.calculateTopPadding(),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (isTablet) {
+                                    LazyVerticalGrid(
+                                        state = gridState,
+                                        columns = GridCells.Adaptive(minSize = 360.dp),
+                                        contentPadding = PaddingValues(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = innerPadding.calculateTopPadding() + 8.dp,
+                                            bottom = innerPadding.calculateBottomPadding() + 16.dp
+                                        ),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                                        modifier = Modifier.fillMaxSize()
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.RocketLaunch,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(48.dp)
-                                        )
-                                        Text(
-                                            text = if (selectedFilter == LaunchQuickFilter.ALL) {
-                                                "No upcoming launches found."
+                                        itemsIndexed(
+                                            items = filteredLaunches,
+                                            key = { _, launch -> "${sortBy.name}_${sortDirection.name}_${launch.id}" },
+                                            contentType = { index, _ -> if (showHeroCard && index == 0) "hero_launch" else "mission_launch" },
+                                            span = { index, _ ->
+                                                if (showHeroCard && index == 0) GridItemSpan(2) else GridItemSpan(1)
+                                            }
+                                        ) { index, launch ->
+                                            val isReminded = remindedIds.contains(launch.id)
+                                            val isPinned = pinnedIds.contains(launch.id)
+                                            if (showHeroCard && index == 0) {
+                                                HeroLaunchCard(
+                                                    launch = launch,
+                                                    isReminded = isReminded,
+                                                    isPinned = isPinned,
+                                                    onClick = { onLaunchClick(launch.id) },
+                                                    onImageClick = { previewImageLaunch = launch },
+                                                    onTogglePin = { togglePin(launch) },
+                                                    onToggleReminder = { toggleReminder(launch) },
+                                                    modifier = Modifier.animateItem()
+                                                )
                                             } else {
-                                                "No ${selectedFilter.label.lowercase()} launches right now."
-                                            },
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (selectedFilter != LaunchQuickFilter.ALL) {
-                                            FilledTonalButton(onClick = { selectedFilter = LaunchQuickFilter.ALL }) {
-                                                Text("Show All Launches")
+                                                MissionLaunchCard(
+                                                    launch = launch,
+                                                    isReminded = isReminded,
+                                                    isPinned = isPinned,
+                                                    onClick = { onLaunchClick(launch.id) },
+                                                    onImageClick = { previewImageLaunch = launch },
+                                                    onTogglePin = { togglePin(launch) },
+                                                    onToggleReminder = { toggleReminder(launch) },
+                                                    modifier = Modifier.animateItem()
+                                                )
                                             }
                                         }
                                     }
-                                }
-                            } else {
-                                AsteriaPullToRefreshBox(
-                                    isRefreshing = isRefreshing,
-                                    onRefresh = { viewModel.refresh() },
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    if (isTablet) {
-                                        LazyVerticalGrid(
-                                            state = gridState,
-                                            columns = GridCells.Adaptive(minSize = 360.dp),
-                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clipToBounds()
-                                        ) {
-                                            itemsIndexed(
-                                                items = filteredLaunches,
-                                                key = { _, launch -> "${sortBy.name}_${sortDirection.name}_${launch.id}" },
-                                                contentType = { index, _ -> if (showHeroCard && index == 0) "hero_launch" else "mission_launch" },
-                                                span = { index, _ ->
-                                                    if (showHeroCard && index == 0) GridItemSpan(2) else GridItemSpan(1)
-                                                }
-                                            ) { index, launch ->
-                                                val isReminded = remindedIds.contains(launch.id)
-                                                val isPinned = pinnedIds.contains(launch.id)
-                                                if (showHeroCard && index == 0) {
-                                                    HeroLaunchCard(
-                                                        launch = launch,
-                                                        isReminded = isReminded,
-                                                        isPinned = isPinned,
-                                                        onClick = { onLaunchClick(launch.id) },
-                                                        onImageClick = { previewImageLaunch = launch },
-                                                        onTogglePin = { togglePin(launch) },
-                                                        onToggleReminder = { toggleReminder(launch) },
-                                                        modifier = Modifier.animateItem()
-                                                    )
-                                                } else {
-                                                    MissionLaunchCard(
-                                                        launch = launch,
-                                                        isReminded = isReminded,
-                                                        isPinned = isPinned,
-                                                        onClick = { onLaunchClick(launch.id) },
-                                                        onImageClick = { previewImageLaunch = launch },
-                                                        onTogglePin = { togglePin(launch) },
-                                                        onToggleReminder = { toggleReminder(launch) },
-                                                        modifier = Modifier.animateItem()
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        LazyColumn(
-                                            state = listState,
-                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clipToBounds()
-                                        ) {
-                                            itemsIndexed(
-                                                items = filteredLaunches,
-                                                key = { _, launch -> "${sortBy.name}_${sortDirection.name}_${launch.id}" },
-                                                contentType = { index, _ -> if (showHeroCard && index == 0) "hero_launch" else "mission_launch" }
-                                            ) { index, launch ->
-                                                val isReminded = remindedIds.contains(launch.id)
-                                                val isPinned = pinnedIds.contains(launch.id)
-                                                if (showHeroCard && index == 0) {
-                                                    HeroLaunchCard(
-                                                        launch = launch,
-                                                        isReminded = isReminded,
-                                                        isPinned = isPinned,
-                                                        onClick = { onLaunchClick(launch.id) },
-                                                        onImageClick = { previewImageLaunch = launch },
-                                                        onTogglePin = { togglePin(launch) },
-                                                        onToggleReminder = { toggleReminder(launch) },
-                                                        modifier = Modifier.animateItem()
-                                                    )
-                                                } else {
-                                                    MissionLaunchCard(
-                                                        launch = launch,
-                                                        isReminded = isReminded,
-                                                        isPinned = isPinned,
-                                                        onClick = { onLaunchClick(launch.id) },
-                                                        onImageClick = { previewImageLaunch = launch },
-                                                        onTogglePin = { togglePin(launch) },
-                                                        onToggleReminder = { toggleReminder(launch) },
-                                                        modifier = Modifier.animateItem()
-                                                    )
-                                                }
+                                } else {
+                                    LazyColumn(
+                                        state = listState,
+                                        contentPadding = PaddingValues(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = innerPadding.calculateTopPadding() + 8.dp,
+                                            bottom = innerPadding.calculateBottomPadding() + 16.dp
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        itemsIndexed(
+                                            items = filteredLaunches,
+                                            key = { _, launch -> "${sortBy.name}_${sortDirection.name}_${launch.id}" },
+                                            contentType = { index, _ -> if (showHeroCard && index == 0) "hero_launch" else "mission_launch" }
+                                        ) { index, launch ->
+                                            val isReminded = remindedIds.contains(launch.id)
+                                            val isPinned = pinnedIds.contains(launch.id)
+                                            if (showHeroCard && index == 0) {
+                                                HeroLaunchCard(
+                                                    launch = launch,
+                                                    isReminded = isReminded,
+                                                    isPinned = isPinned,
+                                                    onClick = { onLaunchClick(launch.id) },
+                                                    onImageClick = { previewImageLaunch = launch },
+                                                    onTogglePin = { togglePin(launch) },
+                                                    onToggleReminder = { toggleReminder(launch) },
+                                                    modifier = Modifier.animateItem()
+                                                )
+                                            } else {
+                                                MissionLaunchCard(
+                                                    launch = launch,
+                                                    isReminded = isReminded,
+                                                    isPinned = isPinned,
+                                                    onClick = { onLaunchClick(launch.id) },
+                                                    onImageClick = { previewImageLaunch = launch },
+                                                    onTogglePin = { togglePin(launch) },
+                                                    onToggleReminder = { toggleReminder(launch) },
+                                                    modifier = Modifier.animateItem()
+                                                )
                                             }
                                         }
                                     }
@@ -499,6 +524,12 @@ fun LaunchScreen(
                 options = LaunchSortBy.entries,
                 selectedOption = sortBy,
                 getOptionLabel = { stringResource(it.labelRes) },
+                getOptionIcon = { option ->
+                    when (option) {
+                        LaunchSortBy.DATE -> Icons.Default.Schedule
+                        LaunchSortBy.NAME -> Icons.AutoMirrored.Filled.Sort
+                    }
+                },
                 onOptionSelected = { newSort ->
                     viewModel.setSortBy(newSort)
                     showSortSheet = false
@@ -526,13 +557,16 @@ private fun LaunchFilterAndSortStrip(
     onOpenSortSheet: () -> Unit,
     onToggleDirection: () -> Unit
 ) {
+    val hazeState = LocalScreenHazeState.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LazyRow(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(end = 8.dp, top = 4.dp, bottom = 4.dp),
+            contentPadding = PaddingValues(end = 8.dp, top = 2.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -549,12 +583,37 @@ private fun LaunchFilterAndSortStrip(
                 )
             }
         }
-        FilledTonalIconButton(onClick = onOpenSortSheet) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Sort,
-                contentDescription = stringResource(R.string.ui_sort_selection, sortLabel)
-            )
+        Surface(
+            modifier = Modifier
+                .size(36.dp)
+                .then(
+                    if (hazeState != null) {
+                        Modifier.asteriaFloatingGlass(
+                            hazeState = hazeState,
+                            shape = CircleShape,
+                            shadowElevation = 4.dp
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = CircleShape,
+            color = if (hazeState != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            border = if (hazeState != null) null else asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        ) {
+            IconButton(
+                onClick = onOpenSortSheet,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                    contentDescription = stringResource(R.string.ui_sort_selection, sortLabel),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
+        Spacer(modifier = Modifier.width(6.dp))
         AsteriaSortDirectionButton(
             isAscending = sortDirection == SortDirection.ASCENDING,
             onClick = onToggleDirection
@@ -601,7 +660,7 @@ private fun HeroLaunchCard(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         shadowElevation = 6.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -671,7 +730,7 @@ private fun HeroLaunchCard(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                            border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), 0.8.dp),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -868,7 +927,7 @@ private fun MissionLaunchCard(
             ),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
     ) {
         Row(
             modifier = Modifier

@@ -36,8 +36,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "space.o4bit.projectasteria"
         minSdk = 31
         targetSdk = 36
-        versionCode = 58
-        versionName = "5.0.1"
+        versionCode = 59
+        versionName = "5.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         

@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import space.o4bit.projectasteria.R
+import space.o4bit.projectasteria.data.local.SatelliteElementEntity
 import space.o4bit.projectasteria.data.model.iss.IssPosition
 import space.o4bit.projectasteria.data.model.satellite.SatelliteCatalog
 import space.o4bit.projectasteria.data.satellite.OrbitalPropagator
@@ -70,6 +71,7 @@ object IssWidgetMapRenderer {
         widthPx: Int = 720,
         heightPx: Int = 360,
         issPosition: IssPosition? = null,
+        satelliteElement: SatelliteElementEntity? = null,
         nowMillis: Long = System.currentTimeMillis(),
         isSunlitFallback: Boolean = true
     ): Bitmap {
@@ -138,8 +140,8 @@ object IssWidgetMapRenderer {
 
         drawGraticule(canvas, w, h)
 
-        val issElement = SatelliteCatalog.fallbackElements(nowMillis).firstOrNull { it.noradId == 25544 }
-        val fallbackState = issElement?.let { OrbitalPropagator.propagate(it, nowMillis, orbitSamples = 4) }
+        val element = satelliteElement ?: SatelliteCatalog.fallbackElements(nowMillis).firstOrNull { it.noradId == 25544 }
+        val fallbackState = element?.let { OrbitalPropagator.propagate(it, nowMillis, orbitSamples = 4) }
 
         val targetLat = issPosition?.latitude ?: fallbackState?.latitude ?: 0.0
         val targetLon = issPosition?.longitude ?: fallbackState?.longitude ?: 0.0
@@ -151,7 +153,7 @@ object IssWidgetMapRenderer {
             targetLat = targetLat,
             targetLon = targetLon,
             nowMillis = nowMillis,
-            issElement = issElement,
+            element = element,
             fallbackState = fallbackState
         )
         drawGroundTrack(canvas, w, h, trackPoints)
@@ -191,19 +193,24 @@ object IssWidgetMapRenderer {
         targetLat: Double,
         targetLon: Double,
         nowMillis: Long,
-        issElement: space.o4bit.projectasteria.data.local.SatelliteElementEntity?,
+        element: SatelliteElementEntity?,
         fallbackState: space.o4bit.projectasteria.data.model.satellite.SatelliteLiveState?
     ): List<TrackSample> {
-        val stepMinutes = 1.5
+        val periodMinutes = if (element != null && element.meanMotion > 0.0) {
+            (1440.0 / element.meanMotion.coerceAtLeast(0.5)).coerceIn(70.0, 1440.0)
+        } else {
+            92.68
+        }
+        val stepMinutes = periodMinutes / 60.0
         val stepsEachWay = 30
-        if (issElement != null && fallbackState != null) {
+        if (element != null && fallbackState != null) {
             val latDiff = abs(fallbackState.latitude - targetLat)
             val rawLonDiff = wrapLon(targetLon - fallbackState.longitude)
             if (latDiff < 10.0) {
                 val result = ArrayList<TrackSample>(stepsEachWay * 2 + 1)
                 for (i in -stepsEachWay..stepsEachWay) {
                     val dtMillis = (i * stepMinutes * 60_000.0).toLong()
-                    val sample = OrbitalPropagator.propagate(issElement, nowMillis + dtMillis, orbitSamples = 4)
+                    val sample = OrbitalPropagator.propagate(element, nowMillis + dtMillis, orbitSamples = 4)
                     result.add(
                         TrackSample(
                             lat = sample.latitude,

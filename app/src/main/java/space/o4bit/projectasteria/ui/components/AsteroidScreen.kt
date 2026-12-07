@@ -111,24 +111,18 @@ fun AsteroidScreen(
             onDismiss = { browserUrl = null }
         )
     }
-    Scaffold(
-        containerColor = Color.Transparent,
+    AsteriaFloatingChromeScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
+        topBar = { backdrop ->
             AsteriaHeader(
                 title = { AsteriaTopBarTitle(text = stringResource(R.string.ui_near_earth_objects)) },
+                backdrop = backdrop,
                 actions = {
                     AsteriaSettingsIconButton(onClick = onSettingsClick)
                 }
             )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-        ) {
+        },
+        floatingControls = {
             SortFilterHeader(
                 sortLabel = stringResource(sortBy.labelRes),
                 sortDirection = sortDirection,
@@ -137,89 +131,103 @@ fun AsteroidScreen(
                 hazardousFilterSelected = hazardousOnly,
                 onToggleHazardousFilter = { viewModel.toggleHazardousOnly() }
             )
-            Box(modifier = Modifier.fillMaxSize()) {
-                when (val state = uiState) {
-                    is AsteroidUiState.Loading -> {
-                        AsteriaLoadingIndicator(
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    }
-                    is AsteroidUiState.Error -> {
-                        Column(
-                            modifier = Modifier.align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(text = state.message)
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = { viewModel.refresh() }) {
-                                Text("Retry")
-                            }
+        }
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (val state = uiState) {
+                is AsteroidUiState.Loading -> {
+                    AsteriaLoadingIndicator(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(innerPadding)
+                    )
+                }
+                is AsteroidUiState.Error -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(innerPadding),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(text = state.message)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { viewModel.refresh() }) {
+                            Text("Retry")
                         }
                     }
-                    is AsteroidUiState.Success -> {
-                        if (state.asteroids.isEmpty()) {
-                            Text(
-                                text = if (hazardousOnly) "No hazardous objects found." else "No near-earth objects found.",
-                                modifier = Modifier.align(Alignment.Center)
-                            )
-                        } else {
-                            AsteriaPullToRefreshBox(
-                                isRefreshing = isRefreshing,
-                                onRefresh = { viewModel.refresh() },
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                if (isTablet) {
-                                    LazyVerticalGrid(
-                                        columns = GridCells.Adaptive(minSize = 340.dp),
-                                        contentPadding = PaddingValues(16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clipToBounds()
-                                    ) {
-                                        items(
-                                            items = state.asteroids,
-                                            key = { "${sortBy.name}_${sortDirection.name}_${hazardousOnly}_${it.id}" }
-                                        ) { asteroid ->
-                                            AsteroidCard(
-                                                asteroid = asteroid,
-                                                onClick = {
-                                                    val raw = asteroid.nasaJplUrl
-                                                    browserUrl = if (raw.startsWith("http://", ignoreCase = true)) {
-                                                        raw.replaceFirst("http://", "https://", ignoreCase = true)
-                                                    } else {
-                                                        raw
-                                                    }
+                }
+                is AsteroidUiState.Success -> {
+                    if (state.asteroids.isEmpty()) {
+                        Text(
+                            text = if (hazardousOnly) "No hazardous objects found." else "No near-earth objects found.",
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(innerPadding)
+                        )
+                    } else {
+                        AsteriaPullToRefreshBox(
+                            isRefreshing = isRefreshing,
+                            onRefresh = { viewModel.refresh() },
+                            indicatorPaddingTop = innerPadding.calculateTopPadding(),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (isTablet) {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(minSize = 340.dp),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = innerPadding.calculateTopPadding() + 8.dp,
+                                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(
+                                        items = state.asteroids,
+                                        key = { "${sortBy.name}_${sortDirection.name}_${hazardousOnly}_${it.id}" }
+                                    ) { asteroid ->
+                                        AsteroidCard(
+                                            asteroid = asteroid,
+                                            onClick = {
+                                                val raw = asteroid.nasaJplUrl
+                                                browserUrl = if (raw.startsWith("http://", ignoreCase = true)) {
+                                                    raw.replaceFirst("http://", "https://", ignoreCase = true)
+                                                } else {
+                                                    raw
                                                 }
-                                            )
-                                        }
+                                            }
+                                        )
                                     }
-                                } else {
-                                    LazyColumn(
-                                        state = listState,
-                                        contentPadding = PaddingValues(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clipToBounds()
-                                    ) {
-                                        items(
-                                            items = state.asteroids,
-                                            key = { "${sortBy.name}_${sortDirection.name}_${hazardousOnly}_${it.id}" }
-                                        ) { asteroid ->
-                                            AsteroidCard(
-                                                asteroid = asteroid,
-                                                onClick = {
-                                                    val raw = asteroid.nasaJplUrl
-                                                    browserUrl = if (raw.startsWith("http://", ignoreCase = true)) {
-                                                        raw.replaceFirst("http://", "https://", ignoreCase = true)
-                                                    } else {
-                                                        raw
-                                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    state = listState,
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = innerPadding.calculateTopPadding() + 8.dp,
+                                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(
+                                        items = state.asteroids,
+                                        key = { "${sortBy.name}_${sortDirection.name}_${hazardousOnly}_${it.id}" }
+                                    ) { asteroid ->
+                                        AsteroidCard(
+                                            asteroid = asteroid,
+                                            onClick = {
+                                                val raw = asteroid.nasaJplUrl
+                                                browserUrl = if (raw.startsWith("http://", ignoreCase = true)) {
+                                                    raw.replaceFirst("http://", "https://", ignoreCase = true)
+                                                } else {
+                                                    raw
                                                 }
-                                            )
-                                        }
+                                            }
+                                        )
                                     }
                                 }
                             }

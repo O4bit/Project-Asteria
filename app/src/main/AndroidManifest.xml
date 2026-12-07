@@ -67,6 +67,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.SatelliteWidgetConfigActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.ProjectAsteria"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
 
         <!-- App Widget Provider -->
         <receiver

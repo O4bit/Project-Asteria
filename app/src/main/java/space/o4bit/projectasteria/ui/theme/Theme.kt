@@ -3,6 +3,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.LocalContentColor
@@ -14,10 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import space.o4bit.projectasteria.data.preferences.ColorStyle
 private val DarkColorScheme = darkColorScheme(
     primary = CosmicAccent,
     onPrimary = Color(0xFF002435),
@@ -80,16 +84,20 @@ private val LightColorScheme = lightColorScheme(
     outline = Color(0xFF67758F),
     outlineVariant = Color(0xFFBDC7DB)
 )
+private val MonochromeDarkColorScheme = DarkColorScheme.monochrome()
+private val MonochromeLightColorScheme = LightColorScheme.monochrome()
+
 @Composable
 fun ProjectAsteriaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    colorStyle: ColorStyle = ColorStyle.MATERIAL_YOU,
     pureBlack: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        colorStyle == ColorStyle.MONOCHROME -> if (darkTheme) MonochromeDarkColorScheme else MonochromeLightColorScheme
+        colorStyle == ColorStyle.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColorScheme
@@ -134,3 +142,54 @@ private val AsteriaShapes = Shapes(
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
+
+private fun ColorScheme.monochrome() = copy(
+    primary = primary.gray(),
+    onPrimary = onPrimary.gray(),
+    primaryContainer = primaryContainer.gray(),
+    onPrimaryContainer = onPrimaryContainer.gray(),
+    inversePrimary = inversePrimary.gray(),
+    secondary = secondary.gray(),
+    onSecondary = onSecondary.gray(),
+    secondaryContainer = secondaryContainer.gray(),
+    onSecondaryContainer = onSecondaryContainer.gray(),
+    tertiary = tertiary.gray(),
+    onTertiary = onTertiary.gray(),
+    tertiaryContainer = tertiaryContainer.gray(),
+    onTertiaryContainer = onTertiaryContainer.gray(),
+    background = background.gray(),
+    onBackground = onBackground.gray(),
+    surface = surface.gray(),
+    onSurface = onSurface.gray(),
+    surfaceVariant = surfaceVariant.gray(),
+    onSurfaceVariant = onSurfaceVariant.gray(),
+    surfaceTint = surfaceTint.gray(),
+    inverseSurface = inverseSurface.gray(),
+    inverseOnSurface = inverseOnSurface.gray(),
+    outline = outline.gray(),
+    outlineVariant = outlineVariant.gray(),
+    surfaceDim = surfaceDim.gray(),
+    surfaceBright = surfaceBright.gray(),
+    surfaceContainerLowest = surfaceContainerLowest.gray(),
+    surfaceContainerLow = surfaceContainerLow.gray(),
+    surfaceContainer = surfaceContainer.gray(),
+    surfaceContainerHigh = surfaceContainerHigh.gray(),
+    surfaceContainerHighest = surfaceContainerHighest.gray(),
+    primaryFixed = primaryFixed.gray(),
+    primaryFixedDim = primaryFixedDim.gray(),
+    onPrimaryFixed = onPrimaryFixed.gray(),
+    onPrimaryFixedVariant = onPrimaryFixedVariant.gray(),
+    secondaryFixed = secondaryFixed.gray(),
+    secondaryFixedDim = secondaryFixedDim.gray(),
+    onSecondaryFixed = onSecondaryFixed.gray(),
+    onSecondaryFixedVariant = onSecondaryFixedVariant.gray(),
+    tertiaryFixed = tertiaryFixed.gray(),
+    tertiaryFixedDim = tertiaryFixedDim.gray(),
+    onTertiaryFixed = onTertiaryFixed.gray(),
+    onTertiaryFixedVariant = onTertiaryFixedVariant.gray()
+)
+
+private fun Color.gray(): Color {
+    val luminance = luminance()
+    return Color(luminance, luminance, luminance, alpha, ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb)
+}

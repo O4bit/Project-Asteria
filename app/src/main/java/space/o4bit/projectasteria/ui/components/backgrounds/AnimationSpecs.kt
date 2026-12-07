@@ -38,7 +38,7 @@ import kotlin.math.exp
 import kotlin.math.sign
 
 internal val LocalPauseBackgroundMotion = compositionLocalOf<() -> Boolean> { { false } }
-internal const val BACKGROUND_FRAME_INTERVAL_MS = 30L
+internal const val BACKGROUND_FRAME_INTERVAL_MS = 0L
 
 internal object AnimationSpecs {
     fun slowFloat(durationMs: Int) = infiniteRepeatable<Float>(
@@ -85,18 +85,18 @@ internal fun BackgroundStepEffect(
     val currentOnStep = rememberUpdatedState(onStep)
     val frameTick = remember { mutableLongStateOf(0L) }
     val isResumed by rememberIsResumed()
-    val pauseMotion = LocalPauseBackgroundMotion.current
+    val currentPauseMotion = rememberUpdatedState(LocalPauseBackgroundMotion.current)
 
-    LaunchedEffect(isResumed, pauseMotion) {
+    LaunchedEffect(isResumed) {
         if (!isResumed) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { nanos ->
-                if (pauseMotion()) {
+                if (currentPauseMotion.value()) {
                     lastNanos = nanos
                     return@withFrameNanos
                 }
-                if (lastNanos != 0L && nanos - lastNanos < BACKGROUND_FRAME_INTERVAL_MS * 1_000_000L) {
+                if (lastNanos != 0L && nanos <= lastNanos) {
                     return@withFrameNanos
                 }
                 val dt = if (lastNanos == 0L) 0.016f
@@ -135,23 +135,27 @@ fun rememberIsResumed(): State<Boolean> {
 }
 
 @Composable
-fun rememberAnimatedTime(speedMultiplier: Float): State<Float> {
+fun rememberAnimatedTime(
+    speedMultiplier: Float,
+    respectPause: Boolean = true
+): State<Float> {
     val time = remember { mutableFloatStateOf(0f) }
     val targetSpeed = remember { mutableFloatStateOf(speedMultiplier) }
     val isResumed by rememberIsResumed()
-    val pauseMotion = LocalPauseBackgroundMotion.current
+    val currentPauseMotion = rememberUpdatedState(LocalPauseBackgroundMotion.current)
+    val currentRespectPause = rememberUpdatedState(respectPause)
     SideEffect { targetSpeed.floatValue = speedMultiplier }
-    LaunchedEffect(isResumed, pauseMotion) {
+    LaunchedEffect(isResumed) {
         if (!isResumed) return@LaunchedEffect
         var lastFrameMs = withInfiniteAnimationFrameMillis { it }
         var currentSpeed = targetSpeed.floatValue
         while (true) {
             withInfiniteAnimationFrameMillis { frameMs ->
-                if (pauseMotion()) {
+                if (currentRespectPause.value && currentPauseMotion.value()) {
                     lastFrameMs = frameMs
                     return@withInfiniteAnimationFrameMillis
                 }
-                if (frameMs - lastFrameMs < BACKGROUND_FRAME_INTERVAL_MS) return@withInfiniteAnimationFrameMillis
+                if (frameMs <= lastFrameMs) return@withInfiniteAnimationFrameMillis
                 val delta = (frameMs - lastFrameMs).coerceIn(0L, 64L).toFloat()
                 lastFrameMs = frameMs
                 currentSpeed += (targetSpeed.floatValue - currentSpeed) * (delta / 1000f) * 2.5f

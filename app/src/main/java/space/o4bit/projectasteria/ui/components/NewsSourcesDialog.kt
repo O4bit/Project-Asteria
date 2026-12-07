@@ -1,5 +1,6 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -161,7 +162,7 @@ fun NewsSourcesDialog(
                     .heightIn(max = 640.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 tonalElevation = 6.dp
             ) {
                 Column(

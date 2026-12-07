@@ -95,9 +95,10 @@ def setup_demo_mode(adb, serial):
     adb_cmd(adb, serial, "shell", "settings", "put", "global", "sysui_demo_allowed", "1", check=False)
     adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "enter", check=False)
     adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "clock", "-e", "hhmm", "1200", check=False)
-    adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "network", "-e", "wifi", "show", "-e", "level", "4", check=False)
+    adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "network", "-e", "wifi", "show", "-e", "level", "4", "-e", "mobile", "hide", check=False)
     adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "battery", "-e", "level", "100", "-e", "plugged", "false", check=False)
     adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "notifications", "-e", "visible", "false", check=False)
+    adb_cmd(adb, serial, "shell", "am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "status", "-e", "volume", "hide", "-e", "bluetooth", "hide", "-e", "location", "hide", "-e", "alarm", "hide", "-e", "sync", "hide", "-e", "tty", "hide", "-e", "eri", "hide", "-e", "mute", "hide", "-e", "speakerphone", "hide", check=False)
 
 
 def teardown_demo_mode(adb, serial):
@@ -177,9 +178,10 @@ def capture_png(adb, serial, out_path):
 
 def main():
     parser = argparse.ArgumentParser(description="Capture raw screenshots from an Android emulator for Project Asteria.")
-    parser.add_argument("--apk", default="app/build/outputs/apk/foss/release/app-foss-release.apk")
+    parser.add_argument("--apk", default="app/build/outputs/apk/foss/debug/app-foss-debug.apk")
     parser.add_argument("--package", default="space.o4bit.projectasteria.foss")
     parser.add_argument("--avd", default="Medium_Phone_API_37.0")
+    parser.add_argument("--serial", default=None)
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--keep-emulator", action="store_true")
     args = parser.parse_args()
@@ -192,29 +194,36 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     adb, emulator_bin = find_sdk_tools()
 
-    existing = list_online_devices(adb)
     started_emulator = False
-    if existing:
-        serial = existing[0]
+    if args.serial:
+        serial = args.serial
     else:
-        print(f"Booting AVD {args.avd}...")
-        serial = boot_emulator(adb, emulator_bin, args.avd)
-        started_emulator = True
+        existing_emulators = [dev for dev in list_online_devices(adb) if dev.startswith("emulator-")]
+        if existing_emulators:
+            serial = existing_emulators[0]
+        else:
+            print(f"Booting AVD {args.avd}...")
+            serial = boot_emulator(adb, emulator_bin, args.avd)
+            started_emulator = True
 
     try:
         setup_demo_mode(adb, serial)
         width, height = get_screen_size(adb, serial)
-        nav_y = int(height * 0.935)
+        nav_y = int(height * 0.925)
         tab_xs = {
-            "APOD": int(width * 0.10),
-            "Planets": int(width * 0.30),
+            "APOD": int(width * 0.12),
+            "News": int(width * 0.31),
             "Satellites": int(width * 0.50),
-            "Launches": int(width * 0.70),
-            "Asteroids": int(width * 0.90),
+            "Launches": int(width * 0.69),
+            "Planets": int(width * 0.88),
         }
 
         print(f"Installing {apk_path} on {serial} ({width}x{height})...")
-        adb_cmd(adb, serial, "install", "-r", str(apk_path), timeout=120)
+        try:
+            adb_cmd(adb, serial, "install", "-r", str(apk_path), timeout=120)
+        except subprocess.CalledProcessError:
+            adb_cmd(adb, serial, "uninstall", args.package, check=False)
+            adb_cmd(adb, serial, "install", str(apk_path), timeout=120)
         adb_cmd(adb, serial, "shell", "pm", "grant", args.package, "android.permission.POST_NOTIFICATIONS", check=False)
         adb_cmd(adb, serial, "shell", "am", "force-stop", args.package, check=False)
         adb_cmd(
@@ -231,22 +240,50 @@ def main():
         time.sleep(8)
         dismiss_any_prompt(adb, serial)
         time.sleep(2)
-        capture_png(adb, serial, out_dir / "01_apod_home.png")
-        print("Captured 01_apod_home.png")
 
         tap_label_or_fallback(
             adb,
             serial,
-            ["News", "See all"],
-            fallback_xy=(int(width * 0.85), int(height * 0.08)),
+            ["Settings"],
+            fallback_xy=(int(width * 0.90), int(height * 0.08)),
             exact=True,
+        )
+        time.sleep(2)
+        tap_label_or_fallback(
+            adb,
+            serial,
+            ["Default"],
+            fallback_xy=(int(width * 0.25), int(height * 0.34)),
+            exact=True,
+        )
+        time.sleep(2)
+        capture_png(adb, serial, out_dir / "06_appearance_settings.png")
+        print("Captured 06_appearance_settings.png")
+
+        adb_cmd(adb, serial, "shell", "input", "keyevent", "4")
+        time.sleep(2)
+
+        tap_label_or_fallback(
+            adb,
+            serial,
+            ["News"],
+            fallback_xy=(tab_xs["News"], nav_y),
+            min_y=int(height * 0.80),
         )
         time.sleep(6)
         capture_png(adb, serial, out_dir / "02_space_news.png")
         print("Captured 02_space_news.png")
 
-        adb_cmd(adb, serial, "shell", "input", "keyevent", "4")
-        time.sleep(2)
+        tap_label_or_fallback(
+            adb,
+            serial,
+            ["APOD"],
+            fallback_xy=(tab_xs["APOD"], nav_y),
+            min_y=int(height * 0.80),
+        )
+        time.sleep(4)
+        capture_png(adb, serial, out_dir / "01_apod_home.png")
+        print("Captured 01_apod_home.png")
 
         tap_label_or_fallback(
             adb,
@@ -266,7 +303,7 @@ def main():
             fallback_xy=(tab_xs["Planets"], nav_y),
             min_y=int(height * 0.80),
         )
-        time.sleep(4)
+        time.sleep(5)
         capture_png(adb, serial, out_dir / "04_planet_db.png")
         print("Captured 04_planet_db.png")
 
@@ -280,17 +317,6 @@ def main():
         time.sleep(6)
         capture_png(adb, serial, out_dir / "05_launches.png")
         print("Captured 05_launches.png")
-
-        tap_label_or_fallback(
-            adb,
-            serial,
-            ["Asteroids"],
-            fallback_xy=(tab_xs["Asteroids"], nav_y),
-            min_y=int(height * 0.80),
-        )
-        time.sleep(6)
-        capture_png(adb, serial, out_dir / "06_near_earth_objects.png")
-        print("Captured 06_near_earth_objects.png")
 
     finally:
         teardown_demo_mode(adb, serial)

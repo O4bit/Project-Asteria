@@ -1,0 +1,25 @@
+<resources>
+    <string name="background_circles">Kreise</string>
+    <string name="background_rings">Ringe</string>
+    <string name="background_mesh">Netz</string>
+    <string name="background_space">Weltraum</string>
+    <string name="background_shapes">Formen</string>
+    <string name="background_snow">Schnee</string>
+    <string name="background_grid">Raster</string>
+    <string name="background_particles">Partikel</string>
+    <string name="background_lava">Lava</string>
+    <string name="background_matrix">Matrix</string>
+    <string name="background_halloween">Halloween</string>
+    <string name="background_fireworks">Feuerwerk</string>
+    <string name="background_none">Keine</string>
+    <string name="background_random">Zufällig</string>
+    <string name="background_interval_launch">Bei jedem Start</string>
+    <string name="background_interval_daily">Jeden Tag</string>
+    <string name="background_interval_three_days">Alle 3 Tage</string>
+    <string name="background_seasonal_notice">%1$s ist bis %2$s aktiv.</string>
+    <string name="background_interval_title">Wechselintervall</string>
+    <string name="background_parallax">Parallaxeffekt</string>
+    <string name="background_parallax_description">Der Hintergrund bewegt sich, wenn du dein Gerät neigst</string>
+    <string name="background_seasonal">Saisonale Designs</string>
+    <string name="background_seasonal_description">An Feiertagen saisonale Hintergründe und Begrüßungen anzeigen</string>
+</resources>

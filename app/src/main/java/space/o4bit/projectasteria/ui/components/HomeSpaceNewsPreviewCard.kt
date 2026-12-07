@@ -1,6 +1,6 @@
 package space.o4bit.projectasteria.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +72,7 @@ fun HomeSpaceNewsPreviewCard(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shadowElevation = 6.dp
     ) {
         Column(

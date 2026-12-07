@@ -55,12 +55,13 @@ class LaunchViewModel(
 
     private val speedMultiplierFlow: Flow<Float> = combine(
         launchRepository.allLaunches,
-        backgroundPrefs.hyperdriveThresholdMinutes,
+        backgroundPrefs.hyperdriveEnabled,
         tickerFlow
-    ) { launches, thresholdMinutes, now ->
+    ) { launches, hyperdriveEnabled, now ->
+        if (!hyperdriveEnabled) return@combine 1f
         val isLaunchActive = launches.any { launchEntity ->
             launchEntity.statusName.equals("In Flight", ignoreCase = true) ||
-                    (now >= launchEntity.netMillis - thresholdMinutes * 60 * 1000L &&
+                    (now >= launchEntity.netMillis - 60_000L &&
                             now - launchEntity.netMillis < 15 * 60 * 1000L)
         }
         if (isLaunchActive) 15f else 1f

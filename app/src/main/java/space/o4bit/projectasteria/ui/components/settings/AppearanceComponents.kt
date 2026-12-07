@@ -1,9 +1,11 @@
 package space.o4bit.projectasteria.ui.components.settings
 
 import space.o4bit.projectasteria.data.preferences.ThemeMode
+import space.o4bit.projectasteria.data.preferences.ColorStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -15,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -36,8 +39,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BubbleChart
+import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Grid3x3
@@ -45,11 +50,13 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Pentagon
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,21 +71,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import space.o4bit.projectasteria.AsteriaApplication
 import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.ui.components.AnimatedBackground
 import space.o4bit.projectasteria.ui.components.BackgroundType
 import space.o4bit.projectasteria.ui.components.RandomInterval
+import space.o4bit.projectasteria.ui.components.rememberBackgroundDate
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent.Companion.backgroundOver
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun ModernIconOptionCard(
@@ -179,13 +190,16 @@ fun ModernIconOptionCard(
 @Composable
 fun ThemeSelector(
     selectedMode: ThemeMode,
-    dynamicColor: Boolean,
+    colorStyle: ColorStyle,
     onThemeModeChanged: (ThemeMode) -> Unit,
-    onDynamicColorChanged: (Boolean) -> Unit
+    onColorStyleChanged: (ColorStyle) -> Unit
 ) {
     val shape = remember { RoundedCornerShape(16.dp) }
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canFitFourColumns = LocalConfiguration.current.screenWidthDp >= 424 && LocalDensity.current.fontScale <= 1.2f
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val widthInAppDp = configuration.screenWidthDp * configuration.densityDpi / (density.density * 160f)
+    val canFitThreeColumns = widthInAppDp >= 372f && density.fontScale <= 1.2f
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -211,12 +225,11 @@ fun ThemeSelector(
                 listOf(
                     Triple(ThemeMode.SYSTEM, R.string.ui_theme_system, Icons.Outlined.Contrast),
                     Triple(ThemeMode.LIGHT, R.string.ui_theme_light, Icons.Outlined.LightMode),
-                    Triple(ThemeMode.DARK, R.string.ui_theme_dark, Icons.Outlined.DarkMode),
-                    Triple(ThemeMode.AMOLED, R.string.ui_theme_amoled, Icons.Outlined.NightsStay)
+                    Triple(ThemeMode.DARK, R.string.ui_theme_dark, Icons.Outlined.DarkMode)
                 )
             }
 
-            OptionGrid(modes, if (canFitFourColumns) 4 else 2, Modifier.selectableGroup()) { (key, label, icon), cellModifier ->
+            OptionGrid(modes, if (canFitThreeColumns) 3 else 2, Modifier.selectableGroup()) { (key, label, icon), cellModifier ->
                 ModernIconOptionCard(
                     selected = selectedMode == key,
                     onClick = { onThemeModeChanged(key) },
@@ -227,64 +240,33 @@ fun ThemeSelector(
                 )
             }
 
-            if (supportsDynamicColor) {
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                Text(
-                    text = stringResource(R.string.ui_color_style),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
+            Text(
+                text = stringResource(R.string.ui_color_style),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
 
-                val styles = remember {
-                    listOf(
-                        Triple(false, R.string.ui_color_default, Icons.Outlined.Palette),
-                        Triple(true, R.string.ui_color_material_you, Icons.Outlined.AutoAwesome)
-                    )
-                }
-
-                OptionGrid(styles, 2, Modifier.selectableGroup()) { (isMaterialYou, label, icon), cellModifier ->
-                    ModernIconOptionCard(
-                        selected = dynamicColor == isMaterialYou,
-                        onClick = { onDynamicColorChanged(isMaterialYou) },
-                        icon = icon,
-                        label = stringResource(label),
-                        modifier = cellModifier,
-                        showCheckmark = true
-                    )
+            val styles = remember(supportsDynamicColor) {
+                buildList {
+                    add(Triple(ColorStyle.DEFAULT, R.string.ui_color_default, Icons.Outlined.Palette))
+                    if (supportsDynamicColor) {
+                        add(Triple(ColorStyle.MATERIAL_YOU, R.string.ui_color_material_you, Icons.Outlined.AutoAwesome))
+                    }
+                    add(Triple(ColorStyle.MONOCHROME, R.string.ui_color_monochrome, Icons.Outlined.Contrast))
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun BackgroundSelector(
-    selectedBackground: BackgroundType,
-    onBackgroundSelected: (BackgroundType) -> Unit
-) {
-    val columns = 3
-    SectionCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OptionGrid(
-                items = BackgroundType.USER_SELECTABLE,
-                columns = columns
-            ) { bgType, cellModifier ->
+            OptionGrid(styles, if (canFitThreeColumns) styles.size else 2, Modifier.selectableGroup()) { (style, label, icon), cellModifier ->
                 ModernIconOptionCard(
-                    selected = selectedBackground == bgType,
-                    onClick = { onBackgroundSelected(bgType) },
-                    icon = getBackgroundIcon(bgType),
-                    label = bgType.displayName,
-                    modifier = cellModifier
+                    selected = colorStyle == style,
+                    onClick = { onColorStyleChanged(style) },
+                    icon = icon,
+                    label = stringResource(label),
+                    modifier = cellModifier,
+                    showCheckmark = true
                 )
             }
         }
@@ -303,210 +285,146 @@ fun BackgroundPickerDialog(
     onRandomIntervalChanged: (RandomInterval) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val activeSeasonalEvent = remember { SeasonalEvent.on() }
-    val seasonalForced = seasonalThemes && activeSeasonalEvent != null
-    val effectiveBackground = activeSeasonalEvent.backgroundOver(currentBackground, seasonalThemes)
+    val application = LocalContext.current.applicationContext as AsteriaApplication
+    val matrixUnlocked by application.backgroundPreferences.matrixBackgroundUnlocked
+        .collectAsStateWithLifecycle(initialValue = false)
+    val date = rememberBackgroundDate()
+    val event = remember(date) { SeasonalEvent.on(date) }
+    val effectiveBackground = event.backgroundOver(currentBackground, seasonalThemes)
+    val seasonalOverride = effectiveBackground != currentBackground && event != null
+    val locale = LocalConfiguration.current.locales[0]
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+        Box(Modifier.fillMaxSize()) {
             AnimatedBackground(
                 type = effectiveBackground,
                 applySeasonalOverride = false,
                 modifier = Modifier.fillMaxSize()
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 32.dp),
+            BoxWithConstraints(
+                Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp, vertical = 20.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val columns = when {
+                    maxWidth < 310.dp || LocalDensity.current.fontScale > 1.3f -> 2
+                    maxWidth < 530.dp -> 3
+                    maxWidth < 710.dp -> 4
+                    else -> 5
+                }
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 420.dp),
+                    modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    ),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     tonalElevation = 6.dp
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            text = "Animation Type",
+                            text = stringResource(R.string.ui_background),
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
+                            fontWeight = FontWeight.Bold
                         )
+                        if (seasonalOverride && event != null) {
+                            val ends = remember(event, date, locale) {
+                                val pattern = DateFormat.getBestDateTimePattern(locale, "MMMMd")
+                                DateTimeFormatter.ofPattern(pattern, locale).format(event.endDate(date))
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.background_seasonal_notice,
+                                        stringResource(effectiveBackground.labelRes),
+                                        ends
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                                )
+                            }
+                        }
 
                         OptionGrid(
-                            items = BackgroundType.USER_SELECTABLE,
-                            columns = 3
-                        ) { bgType, cellModifier ->
+                            items = BackgroundType.selectable(matrixUnlocked),
+                            columns = columns,
+                            modifier = Modifier.selectableGroup()
+                        ) { background, cellModifier ->
                             ModernIconOptionCard(
-                                selected = currentBackground == bgType,
-                                onClick = { onBackgroundSelected(bgType) },
-                                icon = getBackgroundIcon(bgType),
-                                label = bgType.displayName,
-                                modifier = cellModifier,
-                                enabled = !seasonalForced,
-                                showCheckmark = true
+                                selected = background == currentBackground,
+                                onClick = { onBackgroundSelected(background) },
+                                icon = getBackgroundIcon(background),
+                                label = stringResource(background.labelRes),
+                                modifier = cellModifier
                             )
                         }
 
                         AnimatedVisibility(
-                            visible = currentBackground == BackgroundType.RANDOM && !seasonalForced,
+                            visible = currentBackground == BackgroundType.RANDOM,
                             enter = expandVertically(tween(200)) + fadeIn(tween(200)),
                             exit = shrinkVertically(tween(150)) + fadeOut(tween(150))
                         ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = "Change Interval",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    text = stringResource(R.string.background_interval_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    RandomInterval.entries.forEach { interval ->
-                                        val isSelected = randomInterval == interval
-                                        Surface(
-                                            onClick = { onRandomIntervalChanged(interval) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(40.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-                                            },
-                                            border = BorderStroke(
-                                                if (isSelected) 2.dp else 1.dp,
-                                                if (isSelected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                                                }
-                                            )
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = interval.displayName,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = if (isSelected) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                                    textAlign = TextAlign.Center
-                                                )
-                                            }
-                                        }
-                                    }
+                                OptionGrid(
+                                    items = RandomInterval.entries,
+                                    columns = 1,
+                                    modifier = Modifier.selectableGroup()
+                                ) { interval, cellModifier ->
+                                    ModernIconOptionCard(
+                                        selected = interval == randomInterval,
+                                        onClick = { onRandomIntervalChanged(interval) },
+                                        icon = when (interval) {
+                                            RandomInterval.ON_LAUNCH -> Icons.Outlined.PlayCircleOutline
+                                            RandomInterval.DAILY -> Icons.Outlined.Today
+                                            RandomInterval.EVERY_3_DAYS -> Icons.Outlined.CalendarViewWeek
+                                        },
+                                        label = stringResource(interval.labelRes),
+                                        modifier = cellModifier
+                                    )
                                 }
                             }
                         }
 
                         SettingsGroup {
-                            SettingsSwitchItem(
-                                icon = Icons.Outlined.ScreenRotation,
-                                title = "Parallax Effect",
-                                description = "Subtle motion when tilting your device",
-                                checked = enableParallax,
-                                onCheckedChange = onParallaxChanged,
-                                enabled = effectiveBackground != BackgroundType.NONE
-                            )
-
-                            SettingsDivider()
-
+                            if (currentBackground != BackgroundType.NONE) {
+                                SettingsSwitchItem(
+                                    icon = Icons.Outlined.ScreenRotation,
+                                    title = stringResource(R.string.background_parallax),
+                                    description = stringResource(R.string.background_parallax_description),
+                                    checked = enableParallax,
+                                    onCheckedChange = onParallaxChanged
+                                )
+                                SettingsDivider()
+                            }
                             SettingsSwitchItem(
                                 icon = Icons.Outlined.Celebration,
-                                title = "Seasonal Themes",
-                                description = "Automatically activate festive backgrounds on holidays",
+                                title = stringResource(R.string.background_seasonal),
+                                description = stringResource(R.string.background_seasonal_description),
                                 checked = seasonalThemes,
                                 onCheckedChange = onSeasonalThemesChanged
                             )
                         }
 
-                        AnimatedVisibility(
-                            visible = seasonalForced,
-                            enter = expandVertically(tween(200)) + fadeIn(tween(200)),
-                            exit = shrinkVertically(tween(150)) + fadeOut(tween(150))
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ThemedIcon(
-                                        imageVector = Icons.Outlined.Celebration,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "${activeSeasonalEvent?.displayName ?: "Seasonal"} theme is active. Turn off Seasonal Themes to pick another animation.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = 16.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
                         Button(
                             onClick = onDismiss,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Save")
+                            Text(stringResource(R.string.ui_close))
                         }
                     }
                 }
@@ -516,19 +434,18 @@ fun BackgroundPickerDialog(
 }
 
 fun getBackgroundIcon(type: BackgroundType): ImageVector = when (type) {
-    BackgroundType.STARRY -> Icons.Outlined.Star
-    BackgroundType.SPACE -> Icons.Outlined.NightsStay
     BackgroundType.CIRCLES -> Icons.Outlined.Circle
     BackgroundType.RINGS -> Icons.Outlined.RadioButtonUnchecked
     BackgroundType.MESH -> Icons.Outlined.Grid3x3
-    BackgroundType.NEBULA_FLOW -> Icons.Outlined.BubbleChart
-    BackgroundType.SIGNAL_RAIN -> Icons.Outlined.Grid3x3
+    BackgroundType.SPACE -> Icons.Outlined.NightsStay
     BackgroundType.SHAPES -> Icons.Outlined.Pentagon
+    BackgroundType.SNOW -> Icons.Outlined.AutoAwesome
     BackgroundType.GRID -> Icons.Outlined.Apps
     BackgroundType.PARTICLES -> Icons.Outlined.BubbleChart
-    BackgroundType.SNOW -> Icons.Outlined.AutoAwesome
+    BackgroundType.LAVA -> Icons.Outlined.WaterDrop
+    BackgroundType.MATRIX -> Icons.Outlined.Code
     BackgroundType.HALLOWEEN -> Icons.Outlined.Celebration
     BackgroundType.FIREWORKS -> Icons.Outlined.Celebration
-    BackgroundType.RANDOM -> Icons.Outlined.Shuffle
     BackgroundType.NONE -> Icons.Outlined.VisibilityOff
+    BackgroundType.RANDOM -> Icons.Outlined.Shuffle
 }

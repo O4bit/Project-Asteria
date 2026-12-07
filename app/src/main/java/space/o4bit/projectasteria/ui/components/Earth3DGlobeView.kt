@@ -101,6 +101,8 @@ import kotlin.random.Random
 private const val MIN_GLOBE_DISTANCE = 1.65f
 private const val DEFAULT_GLOBE_DISTANCE = 3.15f
 private const val MAX_GLOBE_DISTANCE = 4.45f
+private const val DEFAULT_FULLSCREEN_GLOBE_DISTANCE = 4.8f
+private const val MAX_FULLSCREEN_GLOBE_DISTANCE = 10.5f
 
 internal data class EarthCameraState(
     val yawDeg: Float,
@@ -151,8 +153,12 @@ private class Earth3DRenderer(
     private val stationColor: FloatArray,
     private val scienceColor: FloatArray,
     private val selectedColor: FloatArray,
-    private val density: Float
+    private val density: Float,
+    private val isFullscreen: Boolean
 ) : GLSurfaceView.Renderer {
+
+    private val defaultDistance = if (isFullscreen) DEFAULT_FULLSCREEN_GLOBE_DISTANCE else DEFAULT_GLOBE_DISTANCE
+    private val maxDistance = if (isFullscreen) MAX_FULLSCREEN_GLOBE_DISTANCE else MAX_GLOBE_DISTANCE
 
     private var earthProgram = 0
     private var cloudsProgram = 0
@@ -183,8 +189,8 @@ private class Earth3DRenderer(
 
     private var yawDeg = 18f
     private var pitchDeg = 22f
-    private var distance = DEFAULT_GLOBE_DISTANCE
-    private var targetDistance = DEFAULT_GLOBE_DISTANCE
+    private var distance = defaultDistance
+    private var targetDistance = defaultDistance
     private var velYaw = 0f
     private var velPitch = 0f
 
@@ -220,7 +226,8 @@ private class Earth3DRenderer(
                 val latitude = tracked.latitude.toFloat().coerceIn(-89f, 89f)
                 if (trackedNoradIdSnapshot != trackedNoradId || targetYawDeg == null) {
                     val markerRadius = hypot(hypot(tracked.glX, tracked.glY), tracked.glZ)
-                    targetDistance = 2.85f.coerceAtLeast(markerRadius + 0.6f)
+                    val focusDistance = if (isFullscreen) targetDistance else 2.85f
+                    targetDistance = focusDistance.coerceAtLeast(markerRadius + 0.6f)
                     if (ValueAnimator.areAnimatorsEnabled()) {
                         cameraFocus = EarthCameraFocus(
                             startedAtMs = SystemClock.uptimeMillis(),
@@ -274,13 +281,13 @@ private class Earth3DRenderer(
     fun zoomBy(scaleFactor: Float) {
         synchronized(lock) {
             val safeScale = scaleFactor.coerceIn(0.86f, 1.16f)
-            targetDistance = (targetDistance / safeScale).coerceIn(MIN_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+            targetDistance = (targetDistance / safeScale).coerceIn(MIN_GLOBE_DISTANCE, maxDistance)
         }
     }
 
     fun setZoomStep(delta: Float) {
         synchronized(lock) {
-            targetDistance = (targetDistance + delta).coerceIn(MIN_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+            targetDistance = (targetDistance + delta).coerceIn(MIN_GLOBE_DISTANCE, maxDistance)
         }
     }
 
@@ -292,7 +299,7 @@ private class Earth3DRenderer(
         synchronized(lock) {
             yawDeg = normalizeDeg(state.yawDeg)
             pitchDeg = state.pitchDeg.coerceIn(-82f, 82f)
-            distance = state.distance.coerceIn(MIN_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+            distance = state.distance.coerceIn(MIN_GLOBE_DISTANCE, maxDistance)
             targetDistance = distance
             cameraFocus = null
             velYaw = 0f
@@ -302,7 +309,7 @@ private class Earth3DRenderer(
 
     fun resetCamera(latDeg: Double = 20.0, lonDeg: Double = 0.0) {
         synchronized(lock) {
-            targetDistance = DEFAULT_GLOBE_DISTANCE
+            targetDistance = defaultDistance
             yawDeg = lonDeg.toFloat()
             pitchDeg = latDeg.toFloat().coerceIn(-75f, 75f)
             cameraFocus = null
@@ -1285,7 +1292,8 @@ private fun Earth3DGlobeViewInternal(
             stationColor = stationColorVec,
             scienceColor = scienceColorVec,
             selectedColor = selectedColorVec,
-            density = density
+            density = density,
+            isFullscreen = isFullscreen
         ).apply {
             if (initialCamera != null) {
                 setCameraState(initialCamera)
@@ -1414,7 +1422,9 @@ private fun Earth3DGlobeViewInternal(
                 onClick = {
                     val snap = renderer.getCameraState()
                     fullscreenCamera = snap.copy(
-                        distance = snap.distance.coerceIn(DEFAULT_GLOBE_DISTANCE, MAX_GLOBE_DISTANCE)
+                        distance = snap.distance.coerceIn(
+                            DEFAULT_FULLSCREEN_GLOBE_DISTANCE, MAX_FULLSCREEN_GLOBE_DISTANCE
+                        )
                     )
                 },
                 colors = IconButtonDefaults.iconButtonColors(
@@ -1607,7 +1617,8 @@ private fun Earth3DGlobeViewInternal(
                 isFullscreen = true,
                 initialCamera = fullscreenCamera,
                 onDismissWithCamera = { returnedCamera ->
-                    renderer.setCameraState(returnedCamera)
+                    val embeddedDistance = renderer.getCameraState().distance
+                    renderer.setCameraState(returnedCamera.copy(distance = embeddedDistance))
                     fullscreenCamera = null
                 }
             )

@@ -1,48 +1,47 @@
 package space.o4bit.projectasteria.ui.components
 
-enum class BackgroundType(val displayName: String) {
-    STARRY("Starry"),
-    SPACE("Space"),
-    CIRCLES("Circles"),
-    RINGS("Rings"),
-    MESH("Mesh"),
-    NEBULA_FLOW("Nebula Flow"),
-    SIGNAL_RAIN("Signal Rain"),
-    GRID("Grid"),
-    PARTICLES("Particles"),
-    SHAPES("Shapes"),
-    SNOW("Snow"),
-    HALLOWEEN("Halloween"),
-    FIREWORKS("Fireworks"),
-    RANDOM("Random"),
-    NONE("None");
+import androidx.annotation.StringRes
+import space.o4bit.projectasteria.R
+
+enum class BackgroundType(@param:StringRes val labelRes: Int) {
+    CIRCLES(R.string.background_circles),
+    RINGS(R.string.background_rings),
+    MESH(R.string.background_mesh),
+    SPACE(R.string.background_space),
+    SHAPES(R.string.background_shapes),
+    SNOW(R.string.background_snow),
+    GRID(R.string.background_grid),
+    PARTICLES(R.string.background_particles),
+    LAVA(R.string.background_lava),
+    MATRIX(R.string.background_matrix),
+    HALLOWEEN(R.string.background_halloween),
+    FIREWORKS(R.string.background_fireworks),
+    NONE(R.string.background_none),
+    RANDOM(R.string.background_random);
 
     companion object {
-        val DEFAULT = STARRY
-        val SEASONAL: Set<BackgroundType> = setOf(SNOW, HALLOWEEN, FIREWORKS)
+        val DEFAULT = CIRCLES
+        private val regularChoices = entries.filter { it != MATRIX && it != HALLOWEEN && it != FIREWORKS }
+        private val unlockedChoices = entries.filter { it != HALLOWEEN && it != FIREWORKS }
 
-        val RANDOM_ELIGIBLE: List<BackgroundType> by lazy {
-            entries.filter { it != NONE && it != RANDOM && it !in SEASONAL }
-        }
+        fun selectable(matrixUnlocked: Boolean): List<BackgroundType> =
+            if (matrixUnlocked) unlockedChoices else regularChoices
 
-        val USER_SELECTABLE: List<BackgroundType> by lazy {
-            entries.filter { it !in SEASONAL }
-        }
-
-        fun fromName(name: String): BackgroundType {
-            return entries.find { it.name == name } ?: DEFAULT
+        fun fromName(name: String): BackgroundType = when (name) {
+            "STARRY" -> SPACE
+            "NEBULA_FLOW" -> LAVA
+            "SIGNAL_RAIN" -> MATRIX
+            else -> entries.find { it.name == name } ?: DEFAULT
         }
     }
 }
 
-enum class RandomInterval(val displayName: String, val durationMs: Long) {
-    ON_LAUNCH("Every Launch", 0L),
-    DAILY("Every Day", 24 * 60 * 60 * 1000L),
-    EVERY_3_DAYS("Every 3 Days", 3 * 24 * 60 * 60 * 1000L);
+enum class RandomInterval(@param:StringRes val labelRes: Int) {
+    ON_LAUNCH(R.string.background_interval_launch),
+    DAILY(R.string.background_interval_daily),
+    EVERY_3_DAYS(R.string.background_interval_three_days);
 
     companion object {
-        fun fromString(value: String?): RandomInterval {
-            return entries.find { it.name == value } ?: ON_LAUNCH
-        }
+        fun fromString(value: String?): RandomInterval = entries.find { it.name == value } ?: ON_LAUNCH
     }
 }

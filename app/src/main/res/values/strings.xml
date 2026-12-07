@@ -6,8 +6,8 @@
   <string name="app_widget_description">Daily NASA astronomy picture and space discovery title on your home screen</string>
   <string name="widget_apod_label">Astronomy Picture of the Day</string>
   <string name="widget_apod_description">Daily NASA space photo and cosmic discovery title on your home screen</string>
-  <string name="widget_iss_label">ISS Live Orbit Tracker</string>
-  <string name="widget_iss_description">Live International Space Station world map, coordinates, altitude, and orbital speed</string>
+  <string name="widget_iss_label">Satellite Live Tracker</string>
+  <string name="widget_iss_description">Live world map, ground track, coordinates, altitude, and orbital speed for any tracked satellite</string>
   <string name="widget_launch_label">Rocket Launch Countdown</string>
   <string name="widget_launch_description">Modular rocket launch tracker supporting single or multiple pinned mission countdowns</string>
   <string name="settings_background_label">Background Animation</string>

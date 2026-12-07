@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -68,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 
 val LocalSettingsReturnNonce = compositionLocalOf<MutableIntState> {
     mutableIntStateOf(0)
@@ -189,6 +189,7 @@ fun AsteriaPullToRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    indicatorPaddingTop: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val state = rememberPullToRefreshState()
@@ -203,7 +204,9 @@ fun AsteriaPullToRefreshBox(
                 PullToRefreshDefaults.LoadingIndicator(
                     state = state,
                     isRefreshing = isRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = indicatorPaddingTop)
                 )
             }
         },
@@ -263,6 +266,7 @@ fun AsteriaFilterChip(
     )
 
     val chipShape = RoundedCornerShape(cornerRadius)
+    val hazeState = LocalScreenHazeState.current
     Surface(
         modifier = modifier
             .height(36.dp)
@@ -270,7 +274,18 @@ fun AsteriaFilterChip(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(chipShape)
+            .then(
+                if (hazeState != null) {
+                    Modifier.asteriaFloatingGlass(
+                        hazeState = hazeState,
+                        shape = chipShape,
+                        selected = selected,
+                        shadowElevation = 4.dp
+                    )
+                } else {
+                    Modifier.clip(chipShape)
+                }
+            )
             .clickable(
                 role = Role.Button,
                 interactionSource = interactionSource,
@@ -278,8 +293,8 @@ fun AsteriaFilterChip(
                 onClick = onClick
             ),
         shape = chipShape,
-        color = containerColorState.value,
-        border = BorderStroke(1.dp, borderColor)
+        color = if (hazeState != null) Color.Transparent else containerColorState.value,
+        border = if (hazeState != null) null else asteriaOutline(borderColor)
     ) {
         Row(
             modifier = Modifier.padding(
@@ -340,11 +355,24 @@ fun AsteriaSortDirectionButton(
         label = "asteria_sort_dir_rotation"
     )
 
+    val hazeState = LocalScreenHazeState.current
     Surface(
-        modifier = modifier.size(36.dp),
+        modifier = modifier
+            .size(36.dp)
+            .then(
+                if (hazeState != null) {
+                    Modifier.asteriaFloatingGlass(
+                        hazeState = hazeState,
+                        shape = CircleShape,
+                        shadowElevation = 4.dp
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        color = if (hazeState != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+        border = if (hazeState != null) null else asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
     ) {
         IconButton(
             onClick = onClick,
@@ -369,11 +397,25 @@ fun AsteriaSegmentedBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val barShape = RoundedCornerShape(20.dp)
+    val hazeState = LocalScreenHazeState.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (hazeState != null) {
+                    Modifier.asteriaFloatingGlass(
+                        hazeState = hazeState,
+                        shape = barShape,
+                        shadowElevation = 5.dp
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        shape = barShape,
+        color = if (hazeState != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+        border = if (hazeState != null) null else asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier

@@ -1,0 +1,25 @@
+<resources>
+    <string name="background_circles">Círculos</string>
+    <string name="background_rings">Anillos</string>
+    <string name="background_mesh">Malla</string>
+    <string name="background_space">Espacio</string>
+    <string name="background_shapes">Formas</string>
+    <string name="background_snow">Nieve</string>
+    <string name="background_grid">Cuadrícula</string>
+    <string name="background_particles">Partículas</string>
+    <string name="background_lava">Lava</string>
+    <string name="background_matrix">Matrix</string>
+    <string name="background_halloween">Halloween</string>
+    <string name="background_fireworks">Fuegos artificiales</string>
+    <string name="background_none">Ninguno</string>
+    <string name="background_random">Aleatorio</string>
+    <string name="background_interval_launch">En cada inicio</string>
+    <string name="background_interval_daily">Cada día</string>
+    <string name="background_interval_three_days">Cada 3 días</string>
+    <string name="background_seasonal_notice">%1$s está activo hasta el %2$s.</string>
+    <string name="background_interval_title">Intervalo de cambio</string>
+    <string name="background_parallax">Efecto de paralaje</string>
+    <string name="background_parallax_description">El fondo se mueve al inclinar el dispositivo</string>
+    <string name="background_seasonal">Temas estacionales</string>
+    <string name="background_seasonal_description">Mostrar fondos y saludos estacionales durante las fiestas</string>
+</resources>

@@ -4,7 +4,7 @@ This document is the single source of truth for Project Asteria's visual languag
 
 ## 1. Core Surface, Color & Shape Tokens
 
-- **Theme**: Material You follows the system palette. The default palette uses Asteria's blue and midnight tones. AMOLED mode uses a black base.
+- **Theme**: Material You follows the system palette, Default uses Asteria's blue and midnight tones, and Monochrome removes hue. The AMOLED switch uses a black base in dark mode.
 - **Card & Container Hierarchy**:
   - Featured cards use `surfaceContainerHigh`. Standard cards use `surfaceContainer`. `asteriaCardColors` supplies the translucent fill and `onSurface` text, with rounded corners and a subtle outline on the card.
   - Pinned headers use 22 dp bottom corners. Settings and reader details blur the content that scrolls under the header when Frosted surfaces is on.
@@ -30,7 +30,7 @@ Shared primitives live in [AsteriaDesignSystem.kt](app/src/main/java/space/o4bit
 | Filter & category chips across tabs | `AsteriaFilterChip(...)` | Mixing raw `FilterChip`, `InputChip`, and custom chips |
 | Sort direction toggle | `AsteriaSortDirectionButton(...)` | Static arrow icon buttons |
 | Top bar Settings action | `AsteriaSettingsIconButton(...)` (reads `LocalSettingsReturnNonce` and spins on return from Settings) | Plain `IconButton(Icons.Default.Settings)` |
-| Floating bottom navigation dock | `AsteriaBottomNavigation` across the five main tabs | Separate custom nav bars or pill docks |
+| Floating bottom navigation dock | `AsteriaBottomNavigation` in the main pager and Settings | Separate custom nav bars or pill docks |
 | Positive toggle actions (Pin / Reminder / Favorite) | `StarburstIconButton(...)` | Static un-animated toggle `IconButton` |
 | Live telemetry / status indicator | `PulsingBeaconDot(...)` | Static dot |
 | Expandable full-resolution image viewer | `FullscreenImageDialog(...)` | Non-clickable static hero images |
@@ -45,13 +45,14 @@ Shared primitives live in [AsteriaDesignSystem.kt](app/src/main/java/space/o4bit
   - `AsteriaNavGraph` increments `LocalSettingsReturnNonce` whenever navigating back from `"settings"` to `"main"` (both button back and system predictive swipe-back), causing `AsteriaSettingsIconButton` to play a crisp counter-clockwise `-360f` spin on return.
 - **Per-Tab Bottom Nav Animations**:
   - Each tab icon plays a brief domain-matched entrance on selection (twinkle pop, tilt, rocket liftoff nudge, orbital wobble, planetary spin) inside `Modifier.graphicsLayer`.
-  - Adjacent main tabs use a short slide on dock taps. Horizontal swipes keep the pager's gesture animation.
+  - Dock taps slide across one page. For farther destinations the pager first moves beside the target. Horizontal swipes follow the Compose pager gesture.
 - **Performance Rule**:
   - Drive continuous/frame-rate animations in `Canvas`, `Modifier.drawBehind`, or `Modifier.graphicsLayer` so layout/composition is not invalidated per frame.
 
 ## 4. Tab Ordering & Visual Cleanliness
 
 - Main bottom navigation order: `APOD` -> `News` -> `Satellites` -> `Launches` -> `Planets`.
+- Settings navigation order: `Appearance` -> `General` -> `About`. Use a 2 dp gap between connected Appearance rows, with 20 dp outer corners and 4 dp joining corners.
 - **Floating Glass Dock**: `AsteriaBottomNavigation` and `LandscapeNavPanel` float over the content. Use `hazeSource` on the tab pagers and apply `hazeEffect` at one-third input resolution. Draw the animated app background separately from the blur, pace ambient animation at about 30 fps, and pause it during scrolling and tab changes. Mount the dock as an overlay so every scrolling tab can use `LocalFloatingNavBarHeight.current` as trailing content padding. Tab scaffolds use `WindowInsets.statusBars`.
 - **Title Consistency**: Secondary main tabs (`Space News`, `Satellites`, `Launches`, `Solar System`) use text-only `AsteriaTopBarTitle(...)`. The Home `Project Asteria` bar carries the brand icon. Destination titles use `onSurface`, and detail screens use auto-mirrored back arrows. The dock uses an icon and label for each destination, with a pill marking the selection.
 - **No Badge Clutter**: Keep at most 1 status pill and 1 primary metric badge per card; move auxiliary labels (provider, rocket vehicle, category) inline into clean eyebrow typography.

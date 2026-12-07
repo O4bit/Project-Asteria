@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_scale_title">Interface scale</string>
+    <string name="ui_scale_percentage">%1$d%%</string>
+    <string name="ui_scale_apply">Apply</string>
+    <string name="ui_scale_reset">Reset</string>
+</resources>

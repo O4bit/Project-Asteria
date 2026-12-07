@@ -18,7 +18,7 @@
     <string name="ui_tab_launches">Launches</string>
     <string name="ui_tab_planets">Planets</string>
     <string name="ui_space_news">Space News</string>
-    <string name="ui_solar_system">Solar System</string>
+    <string name="ui_solar_system">Celestial Objects Database</string>
     <string name="ui_previous_apods">Previous APODs</string>
     <string name="ui_launch_details">Launch Details</string>
     <string name="ui_sort_by">Sort by</string>
@@ -47,4 +47,37 @@
     <string name="ui_color_style">Color Style</string>
     <string name="ui_color_default">Default</string>
     <string name="ui_color_material_you">Material You</string>
+    <string name="ui_display">Display</string>
+    <string name="ui_app_language">App language</string>
+    <string name="ui_language_system">System language</string>
+    <string name="ui_outlines">Outlines</string>
+    <string name="ui_outlines_subtitle">Draws a thin edge around cards and controls</string>
+    <string name="ui_screens">Screens</string>
+    <string name="ui_color_accents">Color accents</string>
+    <string name="ui_color_accents_subtitle">Use accent colors on decorative elements</string>
+    <string name="ui_color_monochrome">Monochrome</string>
+    <string name="ui_home_news">Space News on Home</string>
+    <string name="ui_home_news_subtitle">Show spaceflight headlines below the daily picture</string>
+    <string name="ui_cancel">Cancel</string>
+    <string name="ui_quit_title">Quit Asteria?</string>
+    <string name="ui_quit_message">Are you sure you want to close the app?</string>
+    <string name="ui_quit_action">Quit</string>
+    <string name="ui_random_background_summary">Random (%1$s)</string>
+    <string name="ui_matrix_choice_title">Choose a pill</string>
+    <string name="ui_matrix_choice_message">Take the red pill to unlock the Matrix background.</string>
+    <string name="ui_matrix_red_pill">Red pill</string>
+    <string name="ui_matrix_blue_pill">Blue pill</string>
+    <string name="ui_greeting">Seasonal greetings</string>
+    <string name="ui_greeting_subtitle">Show a greeting on the APOD page during seasonal events</string>
+    <string name="ui_close">Close</string>
+    <string name="ui_celestial_filters">Planet database filters</string>
+    <string name="ui_celestial_reset_filters">Reset</string>
+    <string name="ui_celestial_categories">Categories</string>
+    <plurals name="ui_celestial_body_count">
+        <item quantity="one">%d body</item>
+        <item quantity="other">%d bodies</item>
+    </plurals>
+    <string name="ui_pure_black_subtitle">Use a pure black background in dark mode</string>
+    <string name="ui_hyperdrive">Hyperdrive</string>
+    <string name="ui_hyperdrive_subtitle">Randomly boost background speed and trigger on Home icon spin</string>
 </resources>

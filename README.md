@@ -28,20 +28,20 @@ A Free and Open Source (FOSS) Android application for space exploration using of
 </p>
 
 <p align="center">
-  <img src="images/screenshot_planet_db.png" width="240" alt="Planet Database Explorer">
+  <img src="images/screenshot_planet_db.png" width="240" alt="Celestial Objects Database">
   <img src="images/screenshot_launches.png" width="240" alt="Rocket Launches Tracker">
-  <img src="images/screenshot_near_earth_objects.png" width="240" alt="Near-Earth Objects">
+  <img src="images/screenshot_appearance_settings.png" width="240" alt="Appearance Settings & Cosmic Themes">
 </p>
 
 ## Features
 
 - **Astronomy Picture of the Day (APOD)** — daily NASA image with high-resolution support, explanations, video handling, and shareable content.
-- **Space News Reader** — articles, blogs, and ISS mission reports with offline saved bookmarks, Home preview card, and auto-pulling searchable sources popup.
-- **3D Satellites Tracker** — interactive 3D Earth globe with real-time day/night lighting, orbiting stations/telescopes/weather satellites, spacecraft details, and Open in Maps.
-- **Planet & Celestial Objects Database** — searchable catalog of over 1,200 planets, moons, stars, exoplanets, and deep-sky targets.
-- **Space Launch Tracker & Widget** — upcoming launch schedule with live countdowns, launch reminders, pinned launches, and configurable home screen widgets.
+- **Space News Reader** — articles, blogs, and ISS mission reports with offline saved bookmarks, Home preview card, frosted floating search with collapsible filters, and searchable sources popup.
+- **3D Satellites Tracker & Widgets** — interactive 3D Earth globe with real-time day/night lighting, orbiting stations/telescopes/weather satellites, spacecraft details, Open in Maps, and modular single-satellite home screen widgets.
+- **Celestial Objects Database** — searchable catalog of over 1,200 planets, moons, stars, exoplanets, and deep-sky targets with frosted floating search and collapsible category filters.
+- **Space Launch Tracker & Widget** — upcoming launch schedule with live countdowns, collapsible filters, launch reminders, pinned launches, and configurable home screen widgets.
 - **Near-Earth Object (NEO) Tracking** — real-time asteroid data with miss-distance, velocity, and hazard classification.
-- **APOD History Gallery & Seasonal Backgrounds** — searchable past astronomy pictures with a date picker plus optional animated seasonal backgrounds.
+- **Cosmic Customization & APOD History** — searchable past astronomy pictures with a date picker, frosted floating surfaces, customizable cosmic themes, Hyperdrive effects, and smooth animated backgrounds.
 - **Flavor Separation (FOSS vs. Play)** — the F-Droid (`foss`) build is 100% telemetry-free with zero trackers or Google Play Services; the Google Play (`play`) build includes anonymous Firebase Analytics and Crashlytics only for stability and feature insights.
 
 ## Installation

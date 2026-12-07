@@ -10,7 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +66,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 import space.o4bit.projectasteria.ui.components.asteriaGlass
+import space.o4bit.projectasteria.ui.theme.LocalColorAccentsEnabled
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 
 val NavigationDockHeight = 60.dp
 val NavigationDockBottomMargin = 10.dp
@@ -91,7 +93,9 @@ private fun Modifier.navigationGlass(shape: RoundedCornerShape, hazeState: HazeS
     shadow(elevation = 8.dp, shape = shape, clip = false)
         .clip(shape)
         .asteriaGlass(hazeState)
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f), shape)
+        .then(asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))?.let {
+            Modifier.border(it, shape)
+        } ?: Modifier)
 
 @Composable
 fun ThemedIcon(
@@ -133,7 +137,7 @@ fun AsteriaCard(
         shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainer.copy(alpha = 0.84f),
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f))
+        border = asteriaOutline(colors.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -152,7 +156,7 @@ fun SectionCard(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -172,7 +176,7 @@ fun SettingsGroup(
         shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainerHigh.copy(alpha = 0.80f),
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.72f))
+        border = asteriaOutline(colors.outlineVariant.copy(alpha = 0.72f))
     ) {
         Column(Modifier.fillMaxWidth(), content = content)
     }
@@ -205,9 +209,9 @@ fun SectionTitle(
                 )
             }
             Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 letterSpacing = 0.8.sp
             )
@@ -224,17 +228,19 @@ fun GradientCircleIcon(
     gradientColors: List<Color>,
     modifier: Modifier = Modifier
 ) {
+    val useAccents = LocalColorAccentsEnabled.current
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(Brush.linearGradient(gradientColors)),
+            .background(if (useAccents) Brush.linearGradient(gradientColors) else SolidColor(colors.primaryContainer)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White,
+            tint = if (useAccents) Color.White else colors.onPrimaryContainer,
             modifier = Modifier.size(24.dp)
         )
     }
@@ -290,18 +296,15 @@ fun BaseSettingsItem(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 16.sp
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else if (subtitleContent != null) {
                 subtitleContent()
@@ -396,16 +399,15 @@ fun SettingsItem(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = if (enabled) titleColor else MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (description != null) {
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 16.sp
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -469,7 +471,7 @@ fun SettingsItemCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -560,7 +562,7 @@ fun SettingsBottomPillDock(
             modifier = Modifier.fillMaxWidth(),
             shape = pillShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), 1.2.dp),
             tonalElevation = 8.dp,
             shadowElevation = 16.dp
         ) {
@@ -645,7 +647,7 @@ fun GlassButton(
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = asteriaOutline(borderColor),
         tonalElevation = if (isSelected) 6.dp else 2.dp,
         shadowElevation = if (enabled && isSelected) 2.dp else 0.dp
     ) {
@@ -690,7 +692,7 @@ fun ActionGlassButton(
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = effectiveContainerColor,
-        border = BorderStroke(1.dp, effectiveBorderColor),
+        border = asteriaOutline(effectiveBorderColor),
         tonalElevation = 4.dp,
         shadowElevation = if (enabled) 2.dp else 0.dp
     ) {

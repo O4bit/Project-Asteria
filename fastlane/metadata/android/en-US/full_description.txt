@@ -1,10 +1,13 @@
-Project Asteria is a, open-source Android application designed for space enthusiasts. Explore the cosmos through official NASA APIs and discover real-time astronomy data right from your pocket.
+Project Asteria is an open-source Android application designed for space enthusiasts. Explore the cosmos through official NASA APIs and real-time astronomy feeds right from your pocket.
 
 Features:
-- Astronomy Picture of the Day (APOD): Enjoy daily high-resolution space images and detailed explanations directly from NASA.
-- Live Space Backgrounds: Personalize your home screen with interactive, dynamic live backgrounds with smooth parallax effects.
-- Launch Tracker: Keep up to date with upcoming rocket launches globally, complete with countdowns and hyperdrive effects.
-- Near Earth Objects (NEO): Track asteroids passing near Earth in real-time.
-- Open Source: Built for the community, completely free of trackers, ads, and telemetry.
+- Astronomy Picture of the Day (APOD): Enjoy daily high-resolution space imagery, detailed explanations, history gallery search, and video support directly from NASA.
+- Space News Reader: Follow articles, blogs, and ISS mission reports with offline saved bookmarks and searchable publishers.
+- 3D Satellites Tracker: Spin an interactive 3D Earth globe with real-time day/night lighting, inspect spacecraft orbits, and pin modular single-satellite home screen widgets.
+- Celestial Objects Database: Browse and filter over 1,200 planets, moons, stars, exoplanets, and deep-sky landmarks.
+- Launch Tracker & Widgets: Keep up to date with upcoming rocket launches worldwide with live countdowns, reminders, pinned launches, and configurable widgets.
+- Near-Earth Objects (NEO): Track asteroids passing near Earth with miss-distance, velocity, and hazard details.
+- Cosmic Customization: Personalize frosted floating glass surfaces, cosmic palettes, Hyperdrive effects, and smooth animated backgrounds.
+- Open Source: Built for the community, and completely free of trackers, ads, and Google Play Services in the F-Droid build.
 
 Immerse yourself in the universe with Project Asteria.

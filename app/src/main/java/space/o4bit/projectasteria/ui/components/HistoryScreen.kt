@@ -1,7 +1,12 @@
 package space.o4bit.projectasteria.ui.components
 import space.o4bit.projectasteria.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -12,7 +17,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +34,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -54,6 +63,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
@@ -195,12 +206,28 @@ fun HistoryScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
+    val favoritesListState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
+    val pagingListState = rememberLazyListState()
+    val isAtTop by remember(showFavoritesOnly, searchQuery, favoritesListState, searchListState, pagingListState) {
+        derivedStateOf {
+            when {
+                showFavoritesOnly -> !favoritesListState.canScrollBackward
+                searchQuery.isNotBlank() -> !searchListState.canScrollBackward
+                else -> !pagingListState.canScrollBackward
+            }
+        }
+    }
+    val chromeState = rememberCollapsibleChromeState(isAtTop = { isAtTop })
+
+    AsteriaFloatingChromeScaffold(
+        modifier = Modifier.imePadding(),
+        freezeTopPadding = !chromeState.visible,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
+        topBar = { backdrop ->
             AsteriaHeader(
                 title = { AsteriaTopBarTitle(stringResource(R.string.ui_previous_apods)) },
+                backdrop = backdrop,
                 navigationIcon = {
                     AsteriaBackButton(onClick = onNavigateUp)
                 },
@@ -221,27 +248,46 @@ fun HistoryScreen(
                     )
                 }
             )
+        },
+        floatingControls = {
+            AnimatedVisibility(
+                visible = chromeState.visible,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentWidth(Alignment.CenterHorizontally)
+                        .widthIn(max = 840.dp)
+                ) {
+                    AsteriaSearchBar(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "Search title, explanation, or date...",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
     ) { innerPadding ->
-        val listBottomPadding = innerPadding.calculateBottomPadding() + 16.dp
-        Column(
+        val listBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+        val listTopPadding = innerPadding.calculateTopPadding() + 8.dp
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .wrapContentWidth(Alignment.CenterHorizontally)
                 .widthIn(max = 840.dp)
-                .consumeWindowInsets(innerPadding)
-                .padding(top = innerPadding.calculateTopPadding())
-                .imePadding()
+                .nestedScroll(chromeState.nestedScrollConnection)
         ) {
-            AsteriaSearchBar(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = "Search title, explanation, or date...",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
             if (showFavoritesOnly) {
                 if (activeResults.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = listTopPadding, bottom = listBottomPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
                         if (searchQuery.isNotBlank()) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -266,37 +312,42 @@ fun HistoryScreen(
                         }
                     }
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = favoritesListState,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = listTopPadding, bottom = listBottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                         if (searchQuery.isNotBlank()) {
-                            Text(
-                                text = "${activeResults.size} favorite APODs found",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                        }
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(activeResults, key = { it.astronomyPicture.date }) { item ->
-                                HistoryItemCard(
-                                    item = item,
-                                    onClick = { onApodClick(item) },
-                                    onToggleFavorite = {
-                                        scope.launch {
-                                            repository.setFavorite(item.astronomyPicture.date, !item.isFavorite)
-                                        }
-                                    }
+                            item(key = "fav_count") {
+                                Text(
+                                    text = "${activeResults.size} favorite APODs found",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
+                        }
+                        items(activeResults, key = { it.astronomyPicture.date }) { item ->
+                            HistoryItemCard(
+                                item = item,
+                                onClick = { onApodClick(item) },
+                                onToggleFavorite = {
+                                    scope.launch {
+                                        repository.setFavorite(item.astronomyPicture.date, !item.isFavorite)
+                                    }
+                                }
+                            )
                         }
                     }
                 }
             } else if (searchQuery.isNotBlank()) {
                 if (activeResults.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = listTopPadding, bottom = listBottomPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -313,35 +364,36 @@ fun HistoryScreen(
                         }
                     }
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            text = "${activeResults.size} APODs found",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(activeResults, key = { it.astronomyPicture.date }) { item ->
-                                HistoryItemCard(
-                                    item = item,
-                                    onClick = { onApodClick(item) },
-                                    onToggleFavorite = {
-                                        scope.launch {
-                                            repository.setFavorite(item.astronomyPicture.date, !item.isFavorite)
-                                        }
+                    LazyColumn(
+                        state = searchListState,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = listTopPadding, bottom = listBottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        item(key = "search_count") {
+                            Text(
+                                text = "${activeResults.size} APODs found",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        items(activeResults, key = { it.astronomyPicture.date }) { item ->
+                            HistoryItemCard(
+                                item = item,
+                                onClick = { onApodClick(item) },
+                                onToggleFavorite = {
+                                    scope.launch {
+                                        repository.setFavorite(item.astronomyPicture.date, !item.isFavorite)
                                     }
-                                )
-                            }
+                                }
+                            )
                         }
                     }
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottomPadding),
+                    state = pagingListState,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = listTopPadding, bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {

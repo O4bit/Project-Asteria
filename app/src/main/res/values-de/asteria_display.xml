@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_scale_title">Oberflächengröße</string>
+    <string name="ui_scale_percentage">%1$d %%</string>
+    <string name="ui_scale_apply">Anwenden</string>
+    <string name="ui_scale_reset">Zurücksetzen</string>
+</resources>

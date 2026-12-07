@@ -1,9 +1,15 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import space.o4bit.projectasteria.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -23,18 +29,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.BlurOn
@@ -45,7 +53,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -55,16 +62,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +88,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import space.o4bit.projectasteria.data.local.CelestialBodyEntity
 import space.o4bit.projectasteria.data.repository.SolarSystemRepository
 import space.o4bit.projectasteria.ui.viewmodels.CelestialSort
@@ -102,7 +111,7 @@ private val celestialFilterOptions = listOf(
     CelestialFilterOption("Stars", "Stars", "The Sun, Alpha Centauri, Betelgeuse, Rigel, and notable stars", Icons.Default.Star),
     CelestialFilterOption("Exoplanets", "Exoplanets", "Confirmed planets orbiting other stars, including habitable worlds", Icons.Default.Explore),
     CelestialFilterOption("Deep Sky", "Deep Sky Objects", "Galaxies, nebulae, star clusters, and black holes", Icons.Default.BlurOn),
-    CelestialFilterOption("Asteroids", "Asteroids & Comets", "Small bodies, NEOs, interstellar visitors, and comets", Icons.Default.Grain)
+    CelestialFilterOption("Asteroids & Comets", "Asteroids & Comets", "Small bodies, NEOs, interstellar visitors, and comets", Icons.Default.Grain)
 )
 
 private data class CelestialSortOption(
@@ -130,8 +139,8 @@ fun SolarSystemScreen(
 ) {
     val viewModel: SolarSystemViewModel = viewModel(factory = SolarSystemViewModel.Factory(repository))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showFilterSheet by remember { mutableStateOf(false) }
-    var sheetSelectedTab by remember { mutableIntStateOf(0) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var sheetSelectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     val searchQuery = when (val state = uiState) {
         is SolarSystemUiState.Success -> state.searchQuery
@@ -154,133 +163,155 @@ fun SolarSystemScreen(
     val hasActiveFilters = !selectedFilter.equals("All", ignoreCase = true) || selectedSort != CelestialSort.DEFAULT
     val configuration = LocalConfiguration.current
     val isTablet = configuration.smallestScreenWidthDp >= 600
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val isAtTop by remember(isTablet, gridState, listState) {
+        derivedStateOf { if (isTablet) !gridState.canScrollBackward else !listState.canScrollBackward }
+    }
+    val chromeState = rememberCollapsibleChromeState(isAtTop = { isAtTop })
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.statusBars,
-        topBar = {
+    AsteriaFloatingChromeScaffold(
+        modifier = Modifier.imePadding(),
+        freezeTopPadding = !chromeState.visible,
+        topBar = { backdrop ->
             AsteriaHeader(
                 title = {
                     AsteriaTopBarTitle(text = stringResource(R.string.ui_solar_system))
                 },
+                backdrop = backdrop,
                 actions = {
                     AsteriaSettingsIconButton(onClick = onSettingsClick)
                 }
             )
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .consumeWindowInsets(paddingValues)
-                .imePadding()
-        ) {
-            AsteriaSearchBar(
-                value = searchInput,
-                onValueChange = {
-                    searchInput = it
-                    viewModel.onSearchQueryChanged(it)
-                },
-                placeholder = "Search celestial objects...",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                trailingContent = {
-                    IconButton(onClick = {
-                        sheetSelectedTab = 0
-                        showFilterSheet = true
-                    }) {
-                        if (hasActiveFilters) {
-                            BadgedBox(
-                                badge = {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
+        },
+        floatingControls = {
+            AnimatedVisibility(
+                visible = chromeState.visible,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AsteriaSearchBar(
+                        value = searchInput,
+                        onValueChange = {
+                            searchInput = it
+                            viewModel.onSearchQueryChanged(it)
+                        },
+                        placeholder = "Search celestial objects...",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        trailingContent = {
+                            IconButton(onClick = {
+                                sheetSelectedTab = 0
+                                showFilterSheet = true
+                            }) {
+                                if (hasActiveFilters) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FilterList,
+                                            contentDescription = "Filter and Sort",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.FilterList,
+                                        contentDescription = "Filter and Sort"
                                     )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = "Filter and Sort",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
                             }
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.FilterList,
-                                contentDescription = "Filter and Sort"
+                        }
+                    )
+
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(
+                            items = celestialFilterOptions,
+                            key = { it.id }
+                        ) { option ->
+                            AsteriaFilterChip(
+                                selected = selectedFilter.equals(option.id, ignoreCase = true),
+                                onClick = { viewModel.onFilterSelected(option.id) },
+                                label = option.title
+                            )
+                        }
+                    }
+
+                    if (selectedSort != CelestialSort.DEFAULT) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AsteriaFilterChip(
+                                selected = true,
+                                onClick = {
+                                    sheetSelectedTab = 1
+                                    showFilterSheet = true
+                                },
+                                label = selectedSort.displayName,
+                                trailingIcon = Icons.Default.Close,
+                                onTrailingIconClick = { viewModel.onSortSelected(CelestialSort.DEFAULT) }
                             )
                         }
                     }
                 }
-            )
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items(
-                    items = celestialFilterOptions,
-                    key = { it.id }
-                ) { option ->
-                    AsteriaFilterChip(
-                        selected = selectedFilter.equals(option.id, ignoreCase = true),
-                        onClick = { viewModel.onFilterSelected(option.id) },
-                        label = option.title
+            }
+        }
+    ) { paddingValues ->
+        when (val state = uiState) {
+            is SolarSystemUiState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsteriaLoadingIndicator(
+                        label = "Loading celestial database..."
                     )
                 }
             }
-
-            if (selectedSort != CelestialSort.DEFAULT || uiState is SolarSystemUiState.Success) {
-                Row(
+            is SolarSystemUiState.Error -> {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
                 ) {
-                    val countText = when (val state = uiState) {
-                        is SolarSystemUiState.Success -> "${state.bodies.size} celestial objects"
-                        else -> ""
-                    }
-                    if (countText.isNotEmpty()) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(24.dp)
+                    ) {
                         Text(
-                            text = countText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error
                         )
-                    } else {
-                        Spacer(modifier = Modifier.width(1.dp))
-                    }
-                    if (selectedSort != CelestialSort.DEFAULT) {
-                        AsteriaFilterChip(
-                            selected = true,
-                            onClick = {
-                                sheetSelectedTab = 1
-                                showFilterSheet = true
-                            },
-                            label = selectedSort.displayName,
-                            trailingIcon = Icons.Default.Close,
-                            onTrailingIconClick = { viewModel.onSortSelected(CelestialSort.DEFAULT) }
-                        )
+                        OutlinedButton(onClick = { viewModel.loadBodies() }) {
+                            Text("Retry")
+                        }
                     }
                 }
             }
-
-            when (val state = uiState) {
-                is SolarSystemUiState.Loading -> {
+            is SolarSystemUiState.Success -> {
+                if (state.bodies.isEmpty()) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AsteriaLoadingIndicator(
-                            label = "Loading celestial database..."
-                        )
-                    }
-                }
-                is SolarSystemUiState.Error -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -289,74 +320,83 @@ fun SolarSystemScreen(
                             modifier = Modifier.padding(24.dp)
                         ) {
                             Text(
-                                text = state.message,
+                                text = if (state.searchQuery.isNotBlank()) "No celestial objects matching \"${state.searchQuery}\"" else "No celestial objects found in category \"${state.selectedFilter}\"",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(onClick = { viewModel.loadBodies() }) {
-                                Text("Retry")
+                            OutlinedButton(onClick = {
+                                viewModel.onSearchQueryChanged("")
+                                viewModel.onFilterSelected("All")
+                                viewModel.onSortSelected(CelestialSort.DEFAULT)
+                            }) {
+                                Text("Reset Filters")
                             }
                         }
                     }
-                }
-                is SolarSystemUiState.Success -> {
-                    if (state.bodies.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                } else {
+                    AsteriaPullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = { viewModel.refresh() },
+                        indicatorPaddingTop = paddingValues.calculateTopPadding(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(chromeState.nestedScrollConnection)
+                    ) {
+                        if (isTablet) {
+                            LazyVerticalGrid(
+                                state = gridState,
+                                columns = GridCells.Adaptive(minSize = 340.dp),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = paddingValues.calculateTopPadding() + 8.dp,
+                                    bottom = paddingValues.calculateBottomPadding() + 16.dp
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(24.dp)
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                Text(
-                                    text = if (state.searchQuery.isNotBlank()) "No celestial objects matching \"${state.searchQuery}\"" else "No celestial objects found in category \"${state.selectedFilter}\"",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                OutlinedButton(onClick = {
-                                    viewModel.onSearchQueryChanged("")
-                                    viewModel.onFilterSelected("All")
-                                    viewModel.onSortSelected(CelestialSort.DEFAULT)
-                                }) {
-                                    Text("Reset Filters")
+                                item(
+                                    key = "celestial_count",
+                                    span = { GridItemSpan(maxLineSpan) }
+                                ) {
+                                    Text(
+                                        text = "${state.bodies.size} celestial objects",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                items(state.bodies, key = { it.id }) { body ->
+                                    CelestialBodyCard(
+                                        body = body,
+                                        onClick = { onBodyClick(body.id) }
+                                    )
                                 }
                             }
-                        }
-                    } else {
-                        AsteriaPullToRefreshBox(
-                            isRefreshing = state.isRefreshing,
-                            onRefresh = { viewModel.refresh() },
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (isTablet) {
-                                LazyVerticalGrid(
-                                    columns = GridCells.Adaptive(minSize = 340.dp),
-                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    items(state.bodies, key = { it.id }) { body ->
-                                        CelestialBodyCard(
-                                            body = body,
-                                            onClick = { onBodyClick(body.id) }
-                                        )
-                                    }
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = paddingValues.calculateTopPadding() + 8.dp,
+                                    bottom = paddingValues.calculateBottomPadding() + 16.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                item(key = "celestial_count") {
+                                    Text(
+                                        text = "${state.bodies.size} celestial objects",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            } else {
-                                LazyColumn(
-                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    items(state.bodies, key = { it.id }) { body ->
-                                        CelestialBodyCard(
-                                            body = body,
-                                            onClick = { onBodyClick(body.id) }
-                                        )
-                                    }
+                                items(state.bodies, key = { it.id }) { body ->
+                                    CelestialBodyCard(
+                                        body = body,
+                                        onClick = { onBodyClick(body.id) }
+                                    )
                                 }
                             }
                         }
@@ -367,253 +407,71 @@ fun SolarSystemScreen(
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
+        val countsByCategory by remember(repository) {
+            combine(celestialFilterOptions.map { option ->
+                repository.getBodiesByType(option.id).map { bodies -> option.id to bodies.size }
+            }) { counts -> counts.toMap() }
+        }.collectAsStateWithLifecycle(initialValue = emptyMap())
+
+        AsteriaChoiceSheet(
+            title = stringResource(R.string.ui_celestial_filters),
             onDismissRequest = { showFilterSheet = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            sheetGesturesEnabled = false,
+            headerAction = {
+                if (hasActiveFilters) {
+                    TextButton(onClick = {
+                        viewModel.onFilterSelected("All")
+                        viewModel.onSortSelected(CelestialSort.DEFAULT)
+                        showFilterSheet = false
+                    }) {
+                        Text(stringResource(R.string.ui_celestial_reset_filters))
+                    }
+                }
+            }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = 560.dp)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            AsteriaSegmentedBar(
+                options = listOf(stringResource(R.string.ui_celestial_categories), stringResource(R.string.ui_sort_by)),
+                selectedIndex = sheetSelectedTab,
+                onSelect = { sheetSelectedTab = it }
+            )
+            key(sheetSelectedTab) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false).selectableGroup(),
+                    contentPadding = PaddingValues(bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = "Explore & Filter",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (hasActiveFilters) {
-                        TextButton(
-                            onClick = {
-                                viewModel.onFilterSelected("All")
-                                viewModel.onSortSelected(CelestialSort.DEFAULT)
-                                showFilterSheet = false
-                            }
-                        ) {
-                            Text("Reset All")
+                    if (sheetSelectedTab == 0) {
+                        itemsIndexed(celestialFilterOptions, key = { _, option -> option.id }) { index, option ->
+                            AsteriaChoiceRow(
+                                title = option.title,
+                                description = option.description,
+                                supportingLabel = countsByCategory[option.id]?.let { count ->
+                                    pluralStringResource(R.plurals.ui_celestial_body_count, count, count)
+                                },
+                                icon = option.icon,
+                                selected = selectedFilter.equals(option.id, ignoreCase = true),
+                                first = index == 0,
+                                last = index == celestialFilterOptions.lastIndex,
+                                onClick = {
+                                    viewModel.onFilterSelected(option.id)
+                                    showFilterSheet = false
+                                }
+                            )
                         }
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Surface(
-                            onClick = { sheetSelectedTab = 0 },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (sheetSelectedTab == 0) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = null,
-                                    tint = if (sheetSelectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Categories",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (sheetSelectedTab == 0) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (sheetSelectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Surface(
-                            onClick = { sheetSelectedTab = 1 },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (sheetSelectedTab == 1) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                                    contentDescription = null,
-                                    tint = if (sheetSelectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Sort",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (sheetSelectedTab == 1) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (sheetSelectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                if (sheetSelectedTab == 0) {
-                    celestialFilterOptions.forEach { option ->
-                        val isSelected = selectedFilter.equals(option.id, ignoreCase = true)
-                        Surface(
-                            onClick = {
-                                viewModel.onFilterSelected(option.id)
-                                showFilterSheet = false
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            },
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                    } else {
+                        itemsIndexed(celestialSortOptions, key = { _, option -> option.sort.name }) { index, option ->
+                            AsteriaChoiceRow(
+                                title = option.title,
+                                description = option.description,
+                                icon = option.icon,
+                                selected = selectedSort == option.sort,
+                                first = index == 0,
+                                last = index == celestialSortOptions.lastIndex,
+                                onClick = {
+                                    viewModel.onSortSelected(option.sort)
+                                    showFilterSheet = false
                                 }
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = option.icon,
-                                            contentDescription = option.title,
-                                            tint = if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = option.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = option.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = null
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    celestialSortOptions.forEach { sortOption ->
-                        val isSelected = selectedSort == sortOption.sort
-                        Surface(
-                            onClick = {
-                                viewModel.onSortSelected(sortOption.sort)
-                                showFilterSheet = false
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            },
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                                }
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = sortOption.icon,
-                                            contentDescription = sortOption.title,
-                                            tint = if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = sortOption.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = sortOption.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = null
-                                )
-                            }
+                            )
                         }
                     }
                 }
@@ -645,7 +503,7 @@ fun CelestialBodyCard(
             .semantics(mergeDescendants = true) {},
         shape = RoundedCornerShape(20.dp),
         colors = asteriaCardColors(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier
@@ -659,7 +517,7 @@ fun CelestialBodyCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier.size(68.dp)
                 ) {
                     CelestialBodyVisual(

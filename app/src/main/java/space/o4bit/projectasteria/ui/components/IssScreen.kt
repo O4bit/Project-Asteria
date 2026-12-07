@@ -186,12 +186,11 @@ internal fun IssScreen(
         )
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.statusBars,
-        topBar = {
+    AsteriaFloatingChromeScaffold(
+        topBar = { backdrop ->
             AsteriaHeader(
                 title = { AsteriaTopBarTitle(text = stringResource(R.string.ui_tab_satellites)) },
+                backdrop = backdrop,
                 actions = {
                     val currentInterval by viewModel.updateInterval.collectAsStateWithLifecycle()
                     var showIntervalMenu by remember { mutableStateOf(false) }
@@ -250,7 +249,7 @@ internal fun IssScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.baseline_widgets_24),
-                            contentDescription = "Add ISS Widget to Home Screen"
+                            contentDescription = "Add Satellite Widget to Home Screen"
                         )
                     }
                     IconButton(
@@ -264,6 +263,39 @@ internal fun IssScreen(
                     AsteriaSettingsIconButton(onClick = onSettingsClick)
                 }
             )
+        },
+        floatingControls = {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item(key = "cat_all") {
+                    AsteriaFilterChip(
+                        selected = trackerState.selectedCategory == null,
+                        onClick = { trackerViewModel.selectCategory(null) },
+                        label = "All (${trackerState.satellites.size})"
+                    )
+                }
+                items(
+                    items = SatelliteCategory.entries,
+                    key = { it.id }
+                ) { category ->
+                    AsteriaFilterChip(
+                        selected = trackerState.selectedCategory == category,
+                        onClick = { trackerViewModel.selectCategory(category) },
+                        label = category.label
+                    )
+                }
+                item(key = "browse_sats") {
+                    AsteriaFilterChip(
+                        selected = false,
+                        onClick = { showSatellitePicker = true },
+                        leadingIcon = Icons.Default.Search,
+                        label = "Satellites (${trackerState.visibleSatellites.size})"
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         AsteriaPullToRefreshBox(
@@ -272,147 +304,117 @@ internal fun IssScreen(
                 viewModel.refresh()
                 trackerViewModel.refresh(force = true)
             },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
+            indicatorPaddingTop = innerPadding.calculateTopPadding(),
+            modifier = Modifier.fillMaxSize()
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    item(key = "cat_all") {
-                        AsteriaFilterChip(
-                            selected = trackerState.selectedCategory == null,
-                            onClick = { trackerViewModel.selectCategory(null) },
-                            label = "All (${trackerState.satellites.size})"
-                        )
-                    }
-                    items(
-                        items = SatelliteCategory.entries,
-                        key = { it.id }
-                    ) { category ->
-                        AsteriaFilterChip(
-                            selected = trackerState.selectedCategory == category,
-                            onClick = { trackerViewModel.selectCategory(category) },
-                            label = category.label
-                        )
-                    }
-                    item(key = "browse_sats") {
-                        AsteriaFilterChip(
-                            selected = false,
-                            onClick = { showSatellitePicker = true },
-                            leadingIcon = Icons.Default.Search,
-                            label = "Satellites (${trackerState.visibleSatellites.size})"
-                        )
-                    }
-                }
-
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val isTablet = maxWidth >= 680.dp
-                    if (isTablet) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = LocalFloatingNavBarHeight.current),
-                            horizontalArrangement = Arrangement.spacedBy(24.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Earth3DGlobeView(
-                                cameraMemory = cameraMemory,
-                                satellites = trackerState.visibleSatellites,
-                                selectedNoradId = trackerState.selectedNoradId ?: trackerState.trackedNoradId,
-                                trackedNoradId = trackerState.trackedNoradId,
-                                onSatelliteSelected = { id ->
-                                    val hit = trackerState.visibleSatellites.firstOrNull { it.noradId == id }
-                                    analytics.logEvent(
-                                        AnalyticsEvents.SATELLITE_SELECTED,
-                                        mapOf(
-                                            AnalyticsParams.NORAD_ID to id.toString(),
-                                            AnalyticsParams.SATELLITE_NAME to (hit?.name ?: ""),
-                                            AnalyticsParams.SATELLITE_CATEGORY to (hit?.category?.id ?: "")
-                                        )
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isTablet = maxWidth >= 680.dp
+                if (isTablet) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = 24.dp,
+                                end = 24.dp,
+                                top = innerPadding.calculateTopPadding() + 8.dp,
+                                bottom = innerPadding.calculateBottomPadding()
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Earth3DGlobeView(
+                            cameraMemory = cameraMemory,
+                            satellites = trackerState.visibleSatellites,
+                            selectedNoradId = trackerState.selectedNoradId ?: trackerState.trackedNoradId,
+                            trackedNoradId = trackerState.trackedNoradId,
+                            onSatelliteSelected = { id ->
+                                val hit = trackerState.visibleSatellites.firstOrNull { it.noradId == id }
+                                analytics.logEvent(
+                                    AnalyticsEvents.SATELLITE_SELECTED,
+                                    mapOf(
+                                        AnalyticsParams.NORAD_ID to id.toString(),
+                                        AnalyticsParams.SATELLITE_NAME to (hit?.name ?: ""),
+                                        AnalyticsParams.SATELLITE_CATEGORY to (hit?.category?.id ?: "")
                                     )
-                                    trackerViewModel.selectSatellite(id)
-                                },
-                                onUserDrag = { trackerViewModel.clearTracking() },
-                                onResetCamera = {
-                                    trackerViewModel.focusSatellite(trackerState.selectedNoradId ?: 25544)
-                                },
-                                isActive = isActive && !isPagerScrolling,
-                                modifier = Modifier
-                                    .weight(1.25f)
-                                    .fillMaxHeight()
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-                            ) {
-                                TrackedSatellitePanel(
-                                    trackerState = trackerState,
-                                    onInspectClick = { trackerViewModel.selectSatellite(it.noradId) },
-                                    onBrowseClick = { showSatellitePicker = true },
-                                    onTrackToggle = { toggleGlobeTracking(it.noradId) },
-                                    onOpenInMaps = { openSatelliteInMaps(context, it) }
                                 )
-                            }
-                        }
-                    } else {
+                                trackerViewModel.selectSatellite(id)
+                            },
+                            onUserDrag = { trackerViewModel.clearTracking() },
+                            onResetCamera = {
+                                trackerViewModel.focusSatellite(trackerState.selectedNoradId ?: 25544)
+                            },
+                            isActive = isActive && !isPagerScrolling,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .fillMaxHeight()
+                        )
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(globeScrollState)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                         ) {
-                            Earth3DGlobeView(
-                                cameraMemory = cameraMemory,
-                                satellites = trackerState.visibleSatellites,
-                                selectedNoradId = trackerState.selectedNoradId ?: trackerState.trackedNoradId,
-                                trackedNoradId = trackerState.trackedNoradId,
-                                onSatelliteSelected = { id ->
-                                    val hit = trackerState.visibleSatellites.firstOrNull { it.noradId == id }
-                                    analytics.logEvent(
-                                        AnalyticsEvents.SATELLITE_SELECTED,
-                                        mapOf(
-                                            AnalyticsParams.NORAD_ID to id.toString(),
-                                            AnalyticsParams.SATELLITE_NAME to (hit?.name ?: ""),
-                                            AnalyticsParams.SATELLITE_CATEGORY to (hit?.category?.id ?: "")
-                                        )
-                                    )
-                                    trackerViewModel.selectSatellite(id)
-                                },
-                                onUserDrag = { trackerViewModel.clearTracking() },
-                                onResetCamera = {
-                                    trackerViewModel.focusSatellite(trackerState.selectedNoradId ?: 25544)
-                                },
-                                isActive = isActive && !isPagerScrolling,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                                    .aspectRatio(1.06f)
+                            TrackedSatellitePanel(
+                                trackerState = trackerState,
+                                onInspectClick = { trackerViewModel.selectSatellite(it.noradId) },
+                                onBrowseClick = { showSatellitePicker = true },
+                                onTrackToggle = { toggleGlobeTracking(it.noradId) },
+                                onOpenInMaps = { openSatelliteInMaps(context, it) }
                             )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                            ) {
-                                TrackedSatellitePanel(
-                                    trackerState = trackerState,
-                                    onInspectClick = { trackerViewModel.selectSatellite(it.noradId) },
-                                    onBrowseClick = { showSatellitePicker = true },
-                                    onTrackToggle = { toggleGlobeTracking(it.noradId) },
-                                    onOpenInMaps = { openSatelliteInMaps(context, it) }
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(LocalFloatingNavBarHeight.current))
                         }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(globeScrollState)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding()))
+                        Earth3DGlobeView(
+                            cameraMemory = cameraMemory,
+                            satellites = trackerState.visibleSatellites,
+                            selectedNoradId = trackerState.selectedNoradId ?: trackerState.trackedNoradId,
+                            trackedNoradId = trackerState.trackedNoradId,
+                            onSatelliteSelected = { id ->
+                                val hit = trackerState.visibleSatellites.firstOrNull { it.noradId == id }
+                                analytics.logEvent(
+                                    AnalyticsEvents.SATELLITE_SELECTED,
+                                    mapOf(
+                                        AnalyticsParams.NORAD_ID to id.toString(),
+                                        AnalyticsParams.SATELLITE_NAME to (hit?.name ?: ""),
+                                        AnalyticsParams.SATELLITE_CATEGORY to (hit?.category?.id ?: "")
+                                    )
+                                )
+                                trackerViewModel.selectSatellite(id)
+                            },
+                            onUserDrag = { trackerViewModel.clearTracking() },
+                            onResetCamera = {
+                                trackerViewModel.focusSatellite(trackerState.selectedNoradId ?: 25544)
+                            },
+                            isActive = isActive && !isPagerScrolling,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .aspectRatio(1.06f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                        ) {
+                            TrackedSatellitePanel(
+                                trackerState = trackerState,
+                                onInspectClick = { trackerViewModel.selectSatellite(it.noradId) },
+                                onBrowseClick = { showSatellitePicker = true },
+                                onTrackToggle = { toggleGlobeTracking(it.noradId) },
+                                onOpenInMaps = { openSatelliteInMaps(context, it) }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(innerPadding.calculateBottomPadding() + 8.dp))
                     }
                 }
             }

@@ -12,6 +12,8 @@
     android:initialLayout="@layout/iss_app_widget_layout"
     android:previewLayout="@layout/iss_app_widget_layout"
     android:previewImage="@drawable/iss_widget_preview_map"
+    android:configure="space.o4bit.projectasteria.widget.SatelliteWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_iss_description">

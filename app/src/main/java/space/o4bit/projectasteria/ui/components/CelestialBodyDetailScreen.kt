@@ -1,8 +1,8 @@
 package space.o4bit.projectasteria.ui.components
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import androidx.compose.ui.res.stringResource
 import space.o4bit.projectasteria.R
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -186,7 +186,7 @@ private fun CelestialHeroCard(body: CelestialBodyEntity) {
         colors = CardDefaults.cardColors(
             containerColor = cardContainerColor
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -228,7 +228,7 @@ private fun CelestialHeroCard(body: CelestialBodyEntity) {
                         onClick = { preferProcedural = !preferProcedural },
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(12.dp)
@@ -354,7 +354,7 @@ private fun CelestialOverviewCard(body: CelestialBodyEntity) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = asteriaCardColors(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(
                 modifier = Modifier
@@ -385,7 +385,7 @@ private fun CelestialPhysicalCard(body: CelestialBodyEntity) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = asteriaCardColors(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier
@@ -452,7 +452,7 @@ private fun CelestialOrbitalCard(body: CelestialBodyEntity, isDeepSky: Boolean) 
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = asteriaCardColors(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(
                 modifier = Modifier
@@ -510,7 +510,7 @@ private fun CelestialDiscoveryCard(body: CelestialBodyEntity) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = asteriaCardColors(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier
@@ -551,7 +551,7 @@ private fun CelestialMoonsCard(body: CelestialBodyEntity, isHostStar: Boolean, i
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = asteriaCardColors(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         ) {
             Column(
                 modifier = Modifier

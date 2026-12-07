@@ -18,7 +18,7 @@
     <string name="ui_tab_launches">Starts</string>
     <string name="ui_tab_planets">Planeten</string>
     <string name="ui_space_news">Weltraumnews</string>
-    <string name="ui_solar_system">Sonnensystem</string>
+    <string name="ui_solar_system">Himmelskörper-Datenbank</string>
     <string name="ui_previous_apods">Frühere APODs</string>
     <string name="ui_launch_details">Startdetails</string>
     <string name="ui_sort_by">Sortieren nach</string>
@@ -47,4 +47,37 @@
     <string name="ui_color_style">Farbstil</string>
     <string name="ui_color_default">Standard</string>
     <string name="ui_color_material_you">Material You</string>
+    <string name="ui_display">Anzeige</string>
+    <string name="ui_app_language">App-Sprache</string>
+    <string name="ui_language_system">Systemsprache</string>
+    <string name="ui_outlines">Konturen</string>
+    <string name="ui_outlines_subtitle">Zeichnet einen dünnen Rand um Karten und Bedienelemente</string>
+    <string name="ui_screens">Bildschirme</string>
+    <string name="ui_color_accents">Farbakzente</string>
+    <string name="ui_color_accents_subtitle">Akzentfarben für dekorative Elemente verwenden</string>
+    <string name="ui_color_monochrome">Monochrom</string>
+    <string name="ui_home_news">Weltraumnachrichten auf der Startseite</string>
+    <string name="ui_home_news_subtitle">Zeigt Raumfahrtmeldungen unter dem Tagesbild</string>
+    <string name="ui_cancel">Abbrechen</string>
+    <string name="ui_quit_title">Asteria beenden?</string>
+    <string name="ui_quit_message">Möchtest du die App wirklich schließen?</string>
+    <string name="ui_quit_action">Beenden</string>
+    <string name="ui_random_background_summary">Zufällig (%1$s)</string>
+    <string name="ui_matrix_choice_title">Entscheide dich für eine Pille</string>
+    <string name="ui_matrix_choice_message">Nimm die rote Pille, um den Matrix-Hintergrund freizuschalten.</string>
+    <string name="ui_matrix_red_pill">Rote Pille</string>
+    <string name="ui_matrix_blue_pill">Blaue Pille</string>
+    <string name="ui_greeting">Saisonale Grüße</string>
+    <string name="ui_greeting_subtitle">Zeigt bei saisonalen Ereignissen einen Gruß auf der APOD-Seite</string>
+    <string name="ui_close">Schließen</string>
+    <string name="ui_celestial_filters">Filter der Planetendatenbank</string>
+    <string name="ui_celestial_reset_filters">Zurücksetzen</string>
+    <string name="ui_celestial_categories">Kategorien</string>
+    <plurals name="ui_celestial_body_count">
+        <item quantity="one">%d Himmelskörper</item>
+        <item quantity="other">%d Himmelskörper</item>
+    </plurals>
+    <string name="ui_pure_black_subtitle">Verwendet im Dunkelmodus einen rein schwarzen Hintergrund</string>
+    <string name="ui_hyperdrive">Hyperantrieb</string>
+    <string name="ui_hyperdrive_subtitle">Beschleunigt zufällig den Hintergrund und startet beim Drehen des Home-Symbols</string>
 </resources>

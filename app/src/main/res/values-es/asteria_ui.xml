@@ -18,7 +18,7 @@
     <string name="ui_tab_launches">Lanzamientos</string>
     <string name="ui_tab_planets">Planetas</string>
     <string name="ui_space_news">Noticias espaciales</string>
-    <string name="ui_solar_system">Sistema solar</string>
+    <string name="ui_solar_system">Base de datos celeste</string>
     <string name="ui_previous_apods">APOD anteriores</string>
     <string name="ui_launch_details">Detalles del lanzamiento</string>
     <string name="ui_sort_by">Ordenar por</string>
@@ -47,4 +47,37 @@
     <string name="ui_color_style">Estilo de color</string>
     <string name="ui_color_default">Predeterminado</string>
     <string name="ui_color_material_you">Material You</string>
+    <string name="ui_display">Pantalla</string>
+    <string name="ui_app_language">Idioma de la aplicación</string>
+    <string name="ui_language_system">Idioma del sistema</string>
+    <string name="ui_outlines">Contornos</string>
+    <string name="ui_outlines_subtitle">Dibuja un borde fino alrededor de las tarjetas y los controles</string>
+    <string name="ui_screens">Vistas</string>
+    <string name="ui_color_accents">Acentos de color</string>
+    <string name="ui_color_accents_subtitle">Usa colores de acento en los elementos decorativos</string>
+    <string name="ui_color_monochrome">Monocromo</string>
+    <string name="ui_home_news">Noticias espaciales en Inicio</string>
+    <string name="ui_home_news_subtitle">Muestra las noticias debajo de la imagen del día</string>
+    <string name="ui_cancel">Cancelar</string>
+    <string name="ui_quit_title">¿Cerrar Asteria?</string>
+    <string name="ui_quit_message">¿Seguro que quieres cerrar la aplicación?</string>
+    <string name="ui_quit_action">Cerrar</string>
+    <string name="ui_random_background_summary">Aleatorio (%1$s)</string>
+    <string name="ui_matrix_choice_title">Elige una píldora</string>
+    <string name="ui_matrix_choice_message">Toma la píldora roja para desbloquear el fondo Matrix.</string>
+    <string name="ui_matrix_red_pill">Píldora roja</string>
+    <string name="ui_matrix_blue_pill">Píldora azul</string>
+    <string name="ui_greeting">Saludos de temporada</string>
+    <string name="ui_greeting_subtitle">Muestra un saludo en APOD durante los eventos de temporada</string>
+    <string name="ui_close">Cerrar</string>
+    <string name="ui_celestial_filters">Filtros de la base de planetas</string>
+    <string name="ui_celestial_reset_filters">Restablecer</string>
+    <string name="ui_celestial_categories">Categorías</string>
+    <plurals name="ui_celestial_body_count">
+        <item quantity="one">%d cuerpo celeste</item>
+        <item quantity="other">%d cuerpos celestes</item>
+    </plurals>
+    <string name="ui_pure_black_subtitle">Usa un fondo negro puro en modo oscuro</string>
+    <string name="ui_hyperdrive">Hiperimpulso</string>
+    <string name="ui_hyperdrive_subtitle">Acelera el fondo al azar y se activa al girar el icono de inicio</string>
 </resources>

@@ -12,11 +12,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import space.o4bit.projectasteria.AsteriaApplication
 import space.o4bit.projectasteria.MainActivity
 import space.o4bit.projectasteria.R
+import space.o4bit.projectasteria.data.local.SatelliteElementEntity
 import space.o4bit.projectasteria.data.model.iss.IssPosition
 import space.o4bit.projectasteria.data.model.satellite.SatelliteCatalog
+import space.o4bit.projectasteria.data.model.satellite.SatelliteCategory
 import space.o4bit.projectasteria.data.repository.IssRepository
+import space.o4bit.projectasteria.data.repository.SatelliteRepository
 import space.o4bit.projectasteria.data.satellite.OrbitalPropagator
 import space.o4bit.projectasteria.ui.components.SpaceNotificationBuilder
 import java.text.SimpleDateFormat
@@ -72,9 +76,27 @@ class IssAppWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (appWidgetId in appWidgetIds) {
+            SatelliteWidgetPreferences.removeWidgetConfig(context, appWidgetId)
+        }
+    }
+
     companion object {
         private const val TAG = "IssAppWidgetProvider"
         const val ACTION_REFRESH = "space.o4bit.projectasteria.widget.ACTION_REFRESH_ISS"
+
+        fun updateWidgetById(context: Context, appWidgetId: Int) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    updateWidget(context, appWidgetManager, appWidgetId)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error updating satellite widget $appWidgetId", e)
+                }
+            }
+        }
 
         fun updateAllWidgets(context: Context) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
@@ -87,6 +109,18 @@ class IssAppWidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
+        }
+
+        private suspend fun resolveElement(
+            context: Context,
+            noradId: Int,
+            nowMillis: Long
+        ): SatelliteElementEntity {
+            val dao = (context.applicationContext as? AsteriaApplication)?.database?.satelliteElementDao()
+            val cached = runCatching { dao?.getAllOnce() }.getOrNull().orEmpty()
+            return cached.firstOrNull { it.noradId == noradId }
+                ?: SatelliteCatalog.fallbackElements(nowMillis).firstOrNull { it.noradId == noradId }
+                ?: SatelliteCatalog.fallbackElements(nowMillis).first { it.noradId == SatelliteWidgetPreferences.DEFAULT_NORAD_ID }
         }
 
         private suspend fun updateWidget(
@@ -108,6 +142,18 @@ class IssAppWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.iss_widget_root, openAppPendingIntent)
 
+            val configIntent = Intent(context, SatelliteWidgetConfigActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            val configPendingIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId + 2000,
+                configIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.iss_widget_btn_config, configPendingIntent)
+
             val refreshIntent = Intent(context, IssAppWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
             }
@@ -119,9 +165,16 @@ class IssAppWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.iss_widget_btn_refresh, refreshPendingIntent)
 
+            val noradId = SatelliteWidgetPreferences.getSatelliteNoradId(context, appWidgetId)
             val nowMillis = System.currentTimeMillis()
-            val issElement = SatelliteCatalog.fallbackElements(nowMillis).first { it.noradId == 25544 }
-            val propagated = OrbitalPropagator.propagate(issElement, nowMillis, orbitSamples = 4)
+            val element = resolveElement(context, noradId, nowMillis)
+            val metadata = SatelliteCatalog.metadataFor(
+                element.noradId,
+                element.name,
+                SatelliteCategory.fromId(element.category)
+            )
+            views.setTextViewText(R.id.iss_widget_title, metadata.displayName)
+            val propagated = OrbitalPropagator.propagate(element, nowMillis, orbitSamples = 4)
 
             bindTelemetry(
                 views = views,
@@ -137,6 +190,7 @@ class IssAppWidgetProvider : AppWidgetProvider() {
                 widthPx = 720,
                 heightPx = 360,
                 issPosition = null,
+                satelliteElement = element,
                 nowMillis = nowMillis,
                 isSunlitFallback = propagated.isSunlit
             )
@@ -146,45 +200,79 @@ class IssAppWidgetProvider : AppWidgetProvider() {
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             }
 
-            try {
-                val position: IssPosition = IssRepository().getIssPosition()
-                val liveNowMillis = System.currentTimeMillis()
-                val isDaylight = position.visibility.equals("daylight", ignoreCase = true)
-                val speedKms = position.velocity / 3600.0
-                val updatedTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(liveNowMillis))
+            if (element.noradId == SatelliteWidgetPreferences.DEFAULT_NORAD_ID) {
+                try {
+                    val position: IssPosition = IssRepository().getIssPosition()
+                    val liveNowMillis = System.currentTimeMillis()
+                    val isDaylight = position.visibility.equals("daylight", ignoreCase = true)
+                    val speedKms = position.velocity / 3600.0
+                    val updatedTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(liveNowMillis))
 
-                val liveMap = IssWidgetMapRenderer.generateMapBitmap(
+                    val liveMap = IssWidgetMapRenderer.generateMapBitmap(
+                        context = context,
+                        widthPx = 720,
+                        heightPx = 360,
+                        issPosition = position,
+                        satelliteElement = element,
+                        nowMillis = liveNowMillis,
+                        isSunlitFallback = isDaylight
+                    )
+                    views.setImageViewBitmap(R.id.iss_widget_map_image, liveMap)
+                    bindTelemetry(
+                        views = views,
+                        latitude = position.latitude,
+                        longitude = position.longitude,
+                        altitudeKm = position.altitude,
+                        speedKms = speedKms,
+                        statusLabel = if (isDaylight) "DAYLIGHT" else "ECLIPSE",
+                        updatedLabel = "Updated $updatedTime"
+                    )
+                    withContext(Dispatchers.Main) {
+                        appWidgetManager.updateAppWidget(appWidgetId, views)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to fetch live ISS telemetry, keeping propagated orbit", e)
+                    val fallbackTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
+                    bindTelemetry(
+                        views = views,
+                        latitude = propagated.latitude,
+                        longitude = propagated.longitude,
+                        altitudeKm = propagated.altitudeKm,
+                        speedKms = propagated.velocityKms,
+                        statusLabel = "ORBIT EST",
+                        updatedLabel = "Orbit est • $fallbackTime"
+                    )
+                    withContext(Dispatchers.Main) {
+                        appWidgetManager.updateAppWidget(appWidgetId, views)
+                    }
+                }
+            } else {
+                val dao = (context.applicationContext as? AsteriaApplication)?.database?.satelliteElementDao()
+                if (dao != null) {
+                    runCatching { SatelliteRepository(dao).refreshIfStale(force = false) }
+                }
+                val liveNowMillis = System.currentTimeMillis()
+                val freshest = resolveElement(context, noradId, liveNowMillis)
+                val liveState = OrbitalPropagator.propagate(freshest, liveNowMillis, orbitSamples = 4)
+                val updatedTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(liveNowMillis))
+                val refreshedMap = IssWidgetMapRenderer.generateMapBitmap(
                     context = context,
                     widthPx = 720,
                     heightPx = 360,
-                    issPosition = position,
+                    issPosition = null,
+                    satelliteElement = freshest,
                     nowMillis = liveNowMillis,
-                    isSunlitFallback = isDaylight
+                    isSunlitFallback = liveState.isSunlit
                 )
-                views.setImageViewBitmap(R.id.iss_widget_map_image, liveMap)
+                views.setImageViewBitmap(R.id.iss_widget_map_image, refreshedMap)
                 bindTelemetry(
                     views = views,
-                    latitude = position.latitude,
-                    longitude = position.longitude,
-                    altitudeKm = position.altitude,
-                    speedKms = speedKms,
-                    statusLabel = if (isDaylight) "DAYLIGHT" else "ECLIPSE",
+                    latitude = liveState.latitude,
+                    longitude = liveState.longitude,
+                    altitudeKm = liveState.altitudeKm,
+                    speedKms = liveState.velocityKms,
+                    statusLabel = if (liveState.isSunlit) "DAYLIGHT" else "ECLIPSE",
                     updatedLabel = "Updated $updatedTime"
-                )
-                withContext(Dispatchers.Main) {
-                    appWidgetManager.updateAppWidget(appWidgetId, views)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to fetch live ISS telemetry, keeping propagated orbit", e)
-                val fallbackTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
-                bindTelemetry(
-                    views = views,
-                    latitude = propagated.latitude,
-                    longitude = propagated.longitude,
-                    altitudeKm = propagated.altitudeKm,
-                    speedKms = propagated.velocityKms,
-                    statusLabel = "ORBIT EST",
-                    updatedLabel = "Orbit est • $fallbackTime"
                 )
                 withContext(Dispatchers.Main) {
                     appWidgetManager.updateAppWidget(appWidgetId, views)

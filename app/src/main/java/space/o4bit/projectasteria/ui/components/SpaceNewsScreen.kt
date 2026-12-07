@@ -1,8 +1,13 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import space.o4bit.projectasteria.R
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,9 +67,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,6 +121,10 @@ fun SpaceNewsScreen(
     val isTablet = configuration.smallestScreenWidthDp >= 600
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    val isAtTop by remember(isTablet, gridState, listState) {
+        derivedStateOf { if (isTablet) !gridState.canScrollBackward else !listState.canScrollBackward }
+    }
+    val chromeState = rememberCollapsibleChromeState(isAtTop = { isAtTop })
 
     val shouldLoadMore by remember(
         uiState.articles.size,
@@ -139,14 +153,22 @@ fun SpaceNewsScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets.statusBars,
-        topBar = {
+    val hasSourceModifiers = uiState.selectedSource != null ||
+        uiState.excludedSources.isNotEmpty() ||
+        uiState.notifiedSources.isNotEmpty()
+    val showSourcesButton = uiState.availableSources.isNotEmpty() ||
+        uiState.postsBySource.isNotEmpty() ||
+        hasSourceModifiers
+
+    AsteriaFloatingChromeScaffold(
+        modifier = Modifier.imePadding(),
+        freezeTopPadding = !chromeState.visible,
+        topBar = { backdrop ->
             AsteriaHeader(
                 title = {
                     AsteriaTopBarTitle(text = stringResource(R.string.ui_space_news))
                 },
+                backdrop = backdrop,
                 navigationIcon = {
                     if (onBackClick != null) {
                         AsteriaBackButton(onClick = onBackClick)
@@ -166,110 +188,104 @@ fun SpaceNewsScreen(
                     }
                 }
             )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding()
-        ) {
-            val hasSourceModifiers = uiState.selectedSource != null ||
-                uiState.excludedSources.isNotEmpty() ||
-                uiState.notifiedSources.isNotEmpty()
-            val showSourcesButton = uiState.availableSources.isNotEmpty() ||
-                uiState.postsBySource.isNotEmpty() ||
-                hasSourceModifiers
-
-            AsteriaSearchBar(
-                value = uiState.searchQuery,
-                onValueChange = { viewModel.updateSearchQuery(it) },
-                placeholder = "Search space news...",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                trailingContent = if (showSourcesButton) {
-                    {
-                        IconButton(onClick = { showSourcesDialog = true }) {
-                            if (hasSourceModifiers) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
+        },
+        floatingControls = {
+            AnimatedVisibility(
+                visible = chromeState.visible,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AsteriaSearchBar(
+                        value = uiState.searchQuery,
+                        onValueChange = { viewModel.updateSearchQuery(it) },
+                        placeholder = "Search space news...",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        trailingContent = if (showSourcesButton) {
+                            {
+                                IconButton(onClick = { showSourcesDialog = true }) {
+                                    if (hasSourceModifiers) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.FilterList,
+                                                contentDescription = "Manage news sources",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.FilterList,
+                                            contentDescription = "Manage news sources"
                                         )
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FilterList,
-                                        contentDescription = "Manage news sources",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
                                 }
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.FilterList,
-                                    contentDescription = "Manage news sources"
-                                )
                             }
-                        }
-                    }
-                } else null
-            )
-
-            AsteriaSegmentedBar(
-                options = SpaceNewsTab.entries.map { it.label },
-                selectedIndex = SpaceNewsTab.entries.indexOf(uiState.selectedTab).coerceAtLeast(0),
-                onSelect = { index ->
-                    val tab = SpaceNewsTab.entries[index]
-                    analytics.logEvent(
-                        AnalyticsEvents.NEWS_CATEGORY_CHANGED,
-                        mapOf(AnalyticsParams.CONTENT_TYPE to tab.name.lowercase())
+                        } else null
                     )
-                    viewModel.selectTab(tab)
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
 
-            if (hasSourceModifiers) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (uiState.selectedSource != null) {
-                        item(key = "selected_source") {
-                            AsteriaFilterChip(
-                                selected = true,
-                                onClick = { showSourcesDialog = true },
-                                label = uiState.selectedSource ?: "",
-                                leadingIcon = Icons.Outlined.FilterList,
-                                trailingIcon = Icons.Default.Close,
-                                onTrailingIconClick = {
-                                    analytics.logEvent(
-                                        AnalyticsEvents.NEWS_SOURCE_FILTERED,
-                                        mapOf(AnalyticsParams.NEWS_SITE to "all")
+                    AsteriaSegmentedBar(
+                        options = SpaceNewsTab.entries.map { it.label },
+                        selectedIndex = uiState.selectedTab.ordinal,
+                        onSelect = { index ->
+                            val tab = SpaceNewsTab.entries[index]
+                            analytics.logEvent(
+                                AnalyticsEvents.NEWS_CATEGORY_CHANGED,
+                                mapOf(AnalyticsParams.CONTENT_TYPE to tab.name.lowercase())
+                            )
+                            viewModel.selectTab(tab)
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+
+                    if (hasSourceModifiers) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (uiState.selectedSource != null) {
+                                item(key = "selected_source") {
+                                    AsteriaFilterChip(
+                                        selected = true,
+                                        onClick = { showSourcesDialog = true },
+                                        label = uiState.selectedSource ?: "",
+                                        leadingIcon = Icons.Outlined.FilterList,
+                                        trailingIcon = Icons.Default.Close,
+                                        onTrailingIconClick = {
+                                            analytics.logEvent(
+                                                AnalyticsEvents.NEWS_SOURCE_FILTERED,
+                                                mapOf(AnalyticsParams.NEWS_SITE to "all")
+                                            )
+                                            viewModel.selectSource(null)
+                                        }
                                     )
-                                    viewModel.selectSource(null)
                                 }
-                            )
-                        }
-                    }
-                    if (uiState.excludedSources.isNotEmpty()) {
-                        item(key = "hidden_sources") {
-                            AsteriaFilterChip(
-                                selected = false,
-                                onClick = { showSourcesDialog = true },
-                                label = "${uiState.excludedSources.size} hidden"
-                            )
-                        }
-                    }
-                    if (uiState.notifiedSources.isNotEmpty()) {
-                        item(key = "notified_sources") {
-                            AsteriaFilterChip(
-                                selected = true,
-                                onClick = { showSourcesDialog = true },
-                                label = "${uiState.notifiedSources.size} alert${if (uiState.notifiedSources.size == 1) "" else "s"}"
-                            )
+                            }
+                            if (uiState.excludedSources.isNotEmpty()) {
+                                item(key = "hidden_sources") {
+                                    AsteriaFilterChip(
+                                        selected = false,
+                                        onClick = { showSourcesDialog = true },
+                                        label = "${uiState.excludedSources.size} hidden"
+                                    )
+                                }
+                            }
+                            if (uiState.notifiedSources.isNotEmpty()) {
+                                item(key = "notified_sources") {
+                                    AsteriaFilterChip(
+                                        selected = true,
+                                        onClick = { showSourcesDialog = true },
+                                        label = "${uiState.notifiedSources.size} alert${if (uiState.notifiedSources.size == 1) "" else "s"}"
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -305,186 +321,200 @@ fun SpaceNewsScreen(
                     }
                 }
             }
-
-            AsteriaPullToRefreshBox(
-                isRefreshing = uiState.isRefreshing,
-                onRefresh = { viewModel.refresh() },
-                modifier = Modifier.fillMaxSize()
-            ) {
-                when {
-                    uiState.isLoading && uiState.articles.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+        }
+    ) { innerPadding ->
+        AsteriaPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            indicatorPaddingTop = innerPadding.calculateTopPadding(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(chromeState.nestedScrollConnection)
+        ) {
+            when {
+                uiState.isLoading && uiState.articles.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsteriaLoadingIndicator(
+                            label = "Receiving space dispatches..."
+                        )
+                    }
+                }
+                uiState.articles.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            AsteriaLoadingIndicator(
-                                label = "Receiving space dispatches..."
+                            Icon(
+                                imageVector = Icons.Outlined.Newspaper,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(48.dp)
                             )
+                            Text(
+                                text = if (uiState.selectedTab == SpaceNewsTab.SAVED) {
+                                    "No saved articles yet"
+                                } else {
+                                    "No matching space news found"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (uiState.selectedTab != SpaceNewsTab.SAVED) {
+                                FilledTonalButton(onClick = { viewModel.refresh() }) {
+                                    Text("Refresh")
+                                }
+                            }
                         }
                     }
-                    uiState.articles.isEmpty() -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                }
+                isTablet -> {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = innerPadding.calculateTopPadding() + 8.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 16.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val showHero = uiState.searchQuery.isBlank() && uiState.selectedSource == null && uiState.selectedTab != SpaceNewsTab.SAVED
+                        itemsIndexed(
+                            items = uiState.articles,
+                            key = { _, item -> item.cacheKey },
+                            contentType = { index, _ -> if (showHero && index == 0) "hero" else "story" },
+                            span = { index, _ ->
+                                if (showHero && index == 0) GridItemSpan(2) else GridItemSpan(1)
+                            }
+                        ) { index, article ->
+                            val onOpen = {
+                                analytics.logEvent(
+                                    AnalyticsEvents.NEWS_ARTICLE_OPENED,
+                                    mapOf(
+                                        AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
+                                        AnalyticsParams.CONTENT_TYPE to article.contentType,
+                                        AnalyticsParams.NEWS_SITE to article.newsSite
+                                    )
+                                )
+                                onArticleClick(article.cacheKey)
+                            }
+                            val onToggleBookmark = {
+                                analytics.logEvent(
+                                    AnalyticsEvents.NEWS_BOOKMARKED,
+                                    mapOf(
+                                        AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
+                                        AnalyticsParams.IS_BOOKMARKED to !article.isBookmarked
+                                    )
+                                )
+                                viewModel.toggleBookmark(article)
+                            }
+                            if (showHero && index == 0) {
+                                HeroNewsCard(
+                                    article = article,
+                                    onClick = onOpen,
+                                    onImageClick = { previewImageArticle = article },
+                                    onBookmarkToggle = onToggleBookmark
+                                )
+                            } else {
+                                CompactNewsCard(
+                                    article = article,
+                                    onClick = onOpen,
+                                    onImageClick = { previewImageArticle = article },
+                                    onBookmarkToggle = onToggleBookmark
+                                )
+                            }
+                        }
+                        if (uiState.isLoadingMore || (uiState.hasMore && uiState.selectedTab != SpaceNewsTab.SAVED)) {
+                            item(
+                                key = "pagination_footer",
+                                contentType = "footer",
+                                span = { GridItemSpan(2) }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Newspaper,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(48.dp)
+                                NewsPaginationFooter(
+                                    isLoadingMore = uiState.isLoadingMore,
+                                    onLoadMoreClick = { viewModel.loadMore() }
                                 )
-                                Text(
-                                    text = if (uiState.selectedTab == SpaceNewsTab.SAVED) {
-                                        "No saved articles yet"
-                                    } else {
-                                        "No matching space news found"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (uiState.selectedTab != SpaceNewsTab.SAVED) {
-                                    FilledTonalButton(onClick = { viewModel.refresh() }) {
-                                        Text("Refresh")
-                                    }
-                                }
                             }
                         }
                     }
-                    isTablet -> {
-                        LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .fillMaxSize()
-                        ) {
-                            val showHero = uiState.searchQuery.isBlank() && uiState.selectedSource == null && uiState.selectedTab != SpaceNewsTab.SAVED
-                            itemsIndexed(
-                                items = uiState.articles,
-                                key = { _, item -> item.cacheKey },
-                                contentType = { index, _ -> if (showHero && index == 0) "hero" else "story" },
-                                span = { index, _ ->
-                                    if (showHero && index == 0) GridItemSpan(2) else GridItemSpan(1)
-                                }
-                            ) { index, article ->
-                                val onOpen = {
-                                    analytics.logEvent(
-                                        AnalyticsEvents.NEWS_ARTICLE_OPENED,
-                                        mapOf(
-                                            AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
-                                            AnalyticsParams.CONTENT_TYPE to article.contentType,
-                                            AnalyticsParams.NEWS_SITE to article.newsSite
-                                        )
+                }
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = innerPadding.calculateTopPadding() + 8.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val showHero = uiState.searchQuery.isBlank() && uiState.selectedSource == null && uiState.selectedTab != SpaceNewsTab.SAVED
+                        itemsIndexed(
+                            items = uiState.articles,
+                            key = { _, item -> item.cacheKey },
+                            contentType = { index, _ -> if (showHero && index == 0) "hero" else "story" }
+                        ) { index, article ->
+                            val onOpen = {
+                                analytics.logEvent(
+                                    AnalyticsEvents.NEWS_ARTICLE_OPENED,
+                                    mapOf(
+                                        AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
+                                        AnalyticsParams.CONTENT_TYPE to article.contentType,
+                                        AnalyticsParams.NEWS_SITE to article.newsSite
                                     )
-                                    onArticleClick(article.cacheKey)
-                                }
-                                val onToggleBookmark = {
-                                    analytics.logEvent(
-                                        AnalyticsEvents.NEWS_BOOKMARKED,
-                                        mapOf(
-                                            AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
-                                            AnalyticsParams.IS_BOOKMARKED to !article.isBookmarked
-                                        )
-                                    )
-                                    viewModel.toggleBookmark(article)
-                                }
-                                if (showHero && index == 0) {
-                                    HeroNewsCard(
-                                        article = article,
-                                        onClick = onOpen,
-                                        onImageClick = { previewImageArticle = article },
-                                        onBookmarkToggle = onToggleBookmark
-                                    )
-                                } else {
-                                    CompactNewsCard(
-                                        article = article,
-                                        onClick = onOpen,
-                                        onImageClick = { previewImageArticle = article },
-                                        onBookmarkToggle = onToggleBookmark
-                                    )
-                                }
+                                )
+                                onArticleClick(article.cacheKey)
                             }
-                            if (uiState.isLoadingMore || (uiState.hasMore && uiState.selectedTab != SpaceNewsTab.SAVED)) {
-                                item(
-                                    key = "pagination_footer",
-                                    contentType = "footer",
-                                    span = { GridItemSpan(2) }
-                                ) {
-                                    NewsPaginationFooter(
-                                        isLoadingMore = uiState.isLoadingMore,
-                                        onLoadMoreClick = { viewModel.loadMore() }
+                            val onToggleBookmark = {
+                                analytics.logEvent(
+                                    AnalyticsEvents.NEWS_BOOKMARKED,
+                                    mapOf(
+                                        AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
+                                        AnalyticsParams.IS_BOOKMARKED to !article.isBookmarked
                                     )
-                                }
+                                )
+                                viewModel.toggleBookmark(article)
+                            }
+                            if (showHero && index == 0) {
+                                HeroNewsCard(
+                                    article = article,
+                                    onClick = onOpen,
+                                    onImageClick = { previewImageArticle = article },
+                                    onBookmarkToggle = onToggleBookmark
+                                )
+                            } else {
+                                CompactNewsCard(
+                                    article = article,
+                                    onClick = onOpen,
+                                    onImageClick = { previewImageArticle = article },
+                                    onBookmarkToggle = onToggleBookmark
+                                )
                             }
                         }
-                    }
-                    else -> {
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalFloatingNavBarHeight.current + 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .fillMaxSize()
-                        ) {
-                            val showHero = uiState.searchQuery.isBlank() && uiState.selectedSource == null && uiState.selectedTab != SpaceNewsTab.SAVED
-                            itemsIndexed(
-                                items = uiState.articles,
-                                key = { _, item -> item.cacheKey },
-                                contentType = { index, _ -> if (showHero && index == 0) "hero" else "story" }
-                            ) { index, article ->
-                                val onOpen = {
-                                    analytics.logEvent(
-                                        AnalyticsEvents.NEWS_ARTICLE_OPENED,
-                                        mapOf(
-                                            AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
-                                            AnalyticsParams.CONTENT_TYPE to article.contentType,
-                                            AnalyticsParams.NEWS_SITE to article.newsSite
-                                        )
-                                    )
-                                    onArticleClick(article.cacheKey)
-                                }
-                                val onToggleBookmark = {
-                                    analytics.logEvent(
-                                        AnalyticsEvents.NEWS_BOOKMARKED,
-                                        mapOf(
-                                            AnalyticsParams.ARTICLE_ID to article.articleId.toString(),
-                                            AnalyticsParams.IS_BOOKMARKED to !article.isBookmarked
-                                        )
-                                    )
-                                    viewModel.toggleBookmark(article)
-                                }
-                                if (showHero && index == 0) {
-                                    HeroNewsCard(
-                                        article = article,
-                                        onClick = onOpen,
-                                        onImageClick = { previewImageArticle = article },
-                                        onBookmarkToggle = onToggleBookmark
-                                    )
-                                } else {
-                                    CompactNewsCard(
-                                        article = article,
-                                        onClick = onOpen,
-                                        onImageClick = { previewImageArticle = article },
-                                        onBookmarkToggle = onToggleBookmark
-                                    )
-                                }
-                            }
-                            if (uiState.isLoadingMore || (uiState.hasMore && uiState.selectedTab != SpaceNewsTab.SAVED)) {
-                                item(key = "pagination_footer", contentType = "footer") {
-                                    NewsPaginationFooter(
-                                        isLoadingMore = uiState.isLoadingMore,
-                                        onLoadMoreClick = { viewModel.loadMore() }
-                                    )
-                                }
+                        if (uiState.isLoadingMore || (uiState.hasMore && uiState.selectedTab != SpaceNewsTab.SAVED)) {
+                            item(key = "pagination_footer", contentType = "footer") {
+                                NewsPaginationFooter(
+                                    isLoadingMore = uiState.isLoadingMore,
+                                    onLoadMoreClick = { viewModel.loadMore() }
+                                )
                             }
                         }
                     }
@@ -593,7 +623,7 @@ private fun HeroNewsCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
         colors = asteriaCardColors(featured = true),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column {
             NewsArticleImage(
@@ -709,7 +739,7 @@ private fun CompactNewsCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = asteriaCardColors(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        border = asteriaOutline(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier

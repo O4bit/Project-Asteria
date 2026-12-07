@@ -21,6 +21,7 @@ import space.o4bit.projectasteria.data.preferences.NotificationPreferencesReposi
 import space.o4bit.projectasteria.data.worker.DailySpaceWorker
 import space.o4bit.projectasteria.data.worker.NewsSourceNotificationWorker
 import space.o4bit.projectasteria.ui.AsteriaApp
+import space.o4bit.projectasteria.ui.components.BackgroundShuffle
 import space.o4bit.projectasteria.ui.components.SpaceNotificationBuilder
 import space.o4bit.projectasteria.ui.theme.ThemedApp
 import space.o4bit.projectasteria.widget.LaunchAppWidgetProvider
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) BackgroundShuffle.beginLaunch()
         if (resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }

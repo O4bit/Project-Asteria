@@ -60,12 +60,12 @@ class PreferencesRepositoryTest {
     }
 
     @Test
-    fun backgroundPrefs_defaultType_isSpace() = runTest {
+    fun backgroundPrefs_defaultType_isCircles() = runTest {
         val repo = mockk<BackgroundPreferencesRepository>()
         every { repo.backgroundType } returns flowOf(BackgroundPreferencesRepository.DEFAULT_BACKGROUND_TYPE)
 
         val value = repo.backgroundType.first()
-        assertEquals("SPACE", value)
+        assertEquals("CIRCLES", value)
     }
 
     @Test
@@ -78,12 +78,12 @@ class PreferencesRepositoryTest {
     }
 
     @Test
-    fun backgroundPrefs_hyperdriveThreshold_defaultIsOne() = runTest {
+    fun backgroundPrefs_hyperdriveEnabled_defaultIsTrue() = runTest {
         val repo = mockk<BackgroundPreferencesRepository>()
-        every { repo.hyperdriveThresholdMinutes } returns flowOf(BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_THRESHOLD_MINUTES)
+        every { repo.hyperdriveEnabled } returns flowOf(BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_ENABLED)
 
-        val value = repo.hyperdriveThresholdMinutes.first()
-        assertEquals(1, value)
+        val value = repo.hyperdriveEnabled.first()
+        assertTrue(value)
     }
 
     @Test
@@ -115,22 +115,22 @@ class PreferencesRepositoryTest {
     }
 
     @Test
-    fun backgroundPrefs_updateHyperdriveThreshold_emitsNewValue() = runTest {
+    fun backgroundPrefs_updateHyperdriveEnabled_emitsNewValue() = runTest {
         val repo = mockk<BackgroundPreferencesRepository>()
-        every { repo.hyperdriveThresholdMinutes } returnsMany listOf(flowOf(1), flowOf(5))
-        coEvery { repo.updateHyperdriveThresholdMinutes(any()) } returns Unit
+        every { repo.hyperdriveEnabled } returnsMany listOf(flowOf(true), flowOf(false))
+        coEvery { repo.updateHyperdriveEnabled(any()) } returns Unit
 
-        val before = repo.hyperdriveThresholdMinutes.first()
-        repo.updateHyperdriveThresholdMinutes(5)
-        val after = repo.hyperdriveThresholdMinutes.first()
+        val before = repo.hyperdriveEnabled.first()
+        repo.updateHyperdriveEnabled(false)
+        val after = repo.hyperdriveEnabled.first()
 
-        assertEquals(1, before)
-        assertEquals(5, after)
+        assertTrue(before)
+        assertFalse(after)
     }
 
     @Test
-    fun backgroundType_defaultConstant_isSpace() {
-        assertEquals("SPACE", BackgroundPreferencesRepository.DEFAULT_BACKGROUND_TYPE)
+    fun backgroundType_defaultConstant_isCircles() {
+        assertEquals("CIRCLES", BackgroundPreferencesRepository.DEFAULT_BACKGROUND_TYPE)
     }
 
     @Test
@@ -139,8 +139,8 @@ class PreferencesRepositoryTest {
     }
 
     @Test
-    fun hyperdriveThreshold_defaultConstant_isOne() {
-        assertEquals(1, BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_THRESHOLD_MINUTES)
+    fun hyperdriveEnabled_defaultConstant_isTrue() {
+        assertTrue(BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_ENABLED)
     }
 
     @Test

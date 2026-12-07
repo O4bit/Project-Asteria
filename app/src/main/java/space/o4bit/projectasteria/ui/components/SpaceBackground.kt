@@ -88,7 +88,7 @@ fun SpaceBackground(
                     lastFrameMs = frameMs
                     return@withInfiniteAnimationFrameMillis
                 }
-                if (lastFrameMs != 0L && frameMs - lastFrameMs < BACKGROUND_FRAME_INTERVAL_MS) {
+                if (lastFrameMs != 0L && frameMs <= lastFrameMs) {
                     return@withInfiniteAnimationFrameMillis
                 }
                 val delta = if (lastFrameMs == 0L) 16L else (frameMs - lastFrameMs).coerceIn(0L, 64L)

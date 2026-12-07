@@ -56,7 +56,7 @@ class LaunchViewModelTest {
         launchRepository = mockk(relaxed = true)
         backgroundPrefs = mockk(relaxed = true)
         every { launchRepository.allLaunches } returns flowOf(emptyList())
-        every { backgroundPrefs.hyperdriveThresholdMinutes } returns flowOf(1)
+        every { backgroundPrefs.hyperdriveEnabled } returns flowOf(true)
     }
 
     @After
@@ -113,12 +113,29 @@ class LaunchViewModelTest {
             netMillis = System.currentTimeMillis() - 300_000L
         )
         every { launchRepository.allLaunches } returns flowOf(listOf(inFlight))
-        every { backgroundPrefs.hyperdriveThresholdMinutes } returns flowOf(1)
+        every { backgroundPrefs.hyperdriveEnabled } returns flowOf(true)
         viewModel = LaunchViewModel(launchRepository, backgroundPrefs)
         val job = launch { viewModel.uiState.collect {} }
         advanceTimeBy(100)
         val state = viewModel.uiState.value as LaunchUiState.Success
         assertEquals(15f, state.launchSpeedMultiplier)
+        job.cancel()
+    }
+
+    @Test
+    fun inFlightLaunch_withHyperdriveDisabled_keepsNormalSpeed() = runTest {
+        val inFlight = fakeLaunch(
+            id = "l_inflight",
+            statusName = "In Flight",
+            netMillis = System.currentTimeMillis() - 300_000L
+        )
+        every { launchRepository.allLaunches } returns flowOf(listOf(inFlight))
+        every { backgroundPrefs.hyperdriveEnabled } returns flowOf(false)
+        viewModel = LaunchViewModel(launchRepository, backgroundPrefs)
+        val job = launch { viewModel.uiState.collect {} }
+        advanceTimeBy(100)
+        val state = viewModel.uiState.value as LaunchUiState.Success
+        assertEquals(1f, state.launchSpeedMultiplier)
         job.cancel()
     }
 
@@ -130,7 +147,7 @@ class LaunchViewModelTest {
             netMillis = System.currentTimeMillis() + 30_000L
         )
         every { launchRepository.allLaunches } returns flowOf(listOf(imminent))
-        every { backgroundPrefs.hyperdriveThresholdMinutes } returns flowOf(1)
+        every { backgroundPrefs.hyperdriveEnabled } returns flowOf(true)
         viewModel = LaunchViewModel(launchRepository, backgroundPrefs)
         val job = launch { viewModel.uiState.collect {} }
         advanceTimeBy(100)

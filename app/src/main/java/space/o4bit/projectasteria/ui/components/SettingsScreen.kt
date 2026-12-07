@@ -1,16 +1,19 @@
 package space.o4bit.projectasteria.ui.components
 
 import androidx.compose.ui.res.stringResource
+import android.app.LocaleManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.LocaleList
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,13 +27,18 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
@@ -42,7 +50,9 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
@@ -51,10 +61,12 @@ import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,7 +75,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,21 +94,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import space.o4bit.projectasteria.BuildConfig
 import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.analytics.AnalyticsEvents
@@ -109,131 +130,72 @@ import space.o4bit.projectasteria.data.preferences.NewsPreferencesRepository
 import space.o4bit.projectasteria.data.preferences.NotificationPreferencesRepository
 import space.o4bit.projectasteria.data.preferences.ThemePreferences
 import space.o4bit.projectasteria.data.preferences.ThemePreferencesRepository
+import space.o4bit.projectasteria.data.preferences.ThemeMode
 import space.o4bit.projectasteria.data.repository.SpaceNewsRepository
 import space.o4bit.projectasteria.data.worker.DailySpaceWorker
 import space.o4bit.projectasteria.data.worker.NewsSourceNotificationWorker
 import space.o4bit.projectasteria.notifications.PlatformPushManager
 import space.o4bit.projectasteria.ui.components.settings.AsteriaSettingsDivider
+import space.o4bit.projectasteria.ui.components.settings.AsteriaBottomNavigation
 import space.o4bit.projectasteria.ui.components.settings.BackgroundPickerDialog
 import space.o4bit.projectasteria.ui.components.settings.BaseSettingsItem
 import space.o4bit.projectasteria.ui.components.settings.ForwardChevronIcon
+import space.o4bit.projectasteria.ui.components.settings.NavigationDockBottomMargin
+import space.o4bit.projectasteria.ui.components.settings.NavigationDockHeight
 import space.o4bit.projectasteria.ui.components.settings.RichSettingsItem
-import space.o4bit.projectasteria.ui.components.settings.SectionTitle
 import space.o4bit.projectasteria.ui.components.settings.SettingsDivider
 import space.o4bit.projectasteria.ui.components.settings.SettingsGroup
 import space.o4bit.projectasteria.ui.components.settings.SettingsItem
 import space.o4bit.projectasteria.ui.components.settings.SettingsSwitchItem
 import space.o4bit.projectasteria.ui.components.settings.ThemeSelector
+import space.o4bit.projectasteria.ui.components.settings.UiScaleSetting
 import space.o4bit.projectasteria.ui.components.settings.ThemedIcon
 import space.o4bit.projectasteria.ui.components.settings.getBackgroundIcon
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent
+import space.o4bit.projectasteria.ui.theme.LocalFrostedSurfacesEnabled
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
+import space.o4bit.projectasteria.ui.navigation.selectTab
 import space.o4bit.projectasteria.util.DiagnosticLogger
 import java.util.Locale
 
 internal enum class SettingsSection(
     val titleRes: Int,
-    val descriptionRes: Int,
     val icon: ImageVector,
     val analyticsScreen: String
 ) {
-    APPEARANCE(R.string.ui_appearance, R.string.ui_appearance_subtitle, Icons.Outlined.Palette, AnalyticsScreens.SETTINGS_APPEARANCE),
-    GENERAL(R.string.ui_general, R.string.ui_general_subtitle, Icons.Outlined.Tune, AnalyticsScreens.SETTINGS_GENERAL),
-    ABOUT(R.string.ui_about, R.string.ui_about_subtitle, Icons.Outlined.Info, AnalyticsScreens.SETTINGS_ABOUT)
+    APPEARANCE(R.string.ui_appearance, Icons.Outlined.Palette, AnalyticsScreens.SETTINGS_APPEARANCE),
+    GENERAL(R.string.ui_general, Icons.Outlined.Tune, AnalyticsScreens.SETTINGS_GENERAL),
+    ABOUT(R.string.ui_about, Icons.Outlined.Info, AnalyticsScreens.SETTINGS_ABOUT)
 }
 
 @Composable
 internal fun SettingsScreen(
     onNavigateBack: () -> Unit,
-    onOpenSection: (SettingsSection) -> Unit
-) {
-    SettingsPage(title = stringResource(R.string.ui_settings), onNavigateBack = onNavigateBack) { scrollState, insets ->
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val availableHeight = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
-            val cardHeight = (availableHeight * 0.22f).coerceIn(120.dp, 168.dp)
-            val colors = MaterialTheme.colorScheme
-            val typography = MaterialTheme.typography
-
-            Column(
-                modifier = Modifier.settingsPageContent(scrollState, insets),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SettingsSection.entries.forEach { section ->
-                    Surface(
-                        onClick = { onOpenSection(section) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
-                        contentColor = colors.onSurface,
-                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.72f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = cardHeight)
-                                .padding(horizontal = 16.dp, vertical = 18.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(52.dp),
-                                shape = MaterialTheme.shapes.medium,
-                                color = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(section.icon, contentDescription = null, modifier = Modifier.size(26.dp))
-                                }
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(stringResource(section.titleRes), style = typography.titleLarge)
-                                Text(
-                                    text = stringResource(section.descriptionRes),
-                                    style = typography.bodyLarge,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                            ForwardChevronIcon(Modifier.size(24.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SettingsSectionScreen(
-    section: SettingsSection,
-    onNavigateBack: () -> Unit,
     onShowLicenses: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     newsRepository: SpaceNewsRepository?,
-    onOpenNewsArticle: (String) -> Unit
+    onOpenNewsArticle: (String) -> Unit,
+    initialSection: SettingsSection = SettingsSection.APPEARANCE
 ) {
+    val tabs = SettingsSection.entries
+    val pagerState = rememberPagerState(initialPage = initialSection.ordinal, pageCount = { tabs.size })
+    val scrollStates = tabs.map { rememberScrollState() }
+    val currentTab = tabs[pagerState.currentPage]
+    val hasScrolled by remember(pagerState, scrollStates) {
+        derivedStateOf { scrollStates[pagerState.currentPage].value > 0 }
+    }
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = currentTab != SettingsSection.APPEARANCE) {
+        scope.launch { pagerState.selectTab(SettingsSection.APPEARANCE.ordinal) }
+    }
     val analytics = LocalAnalyticsTracker.current
-    LaunchedEffect(section) {
-        analytics.logScreenView(section.analyticsScreen)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page -> analytics.logScreenView(tabs[page].analyticsScreen) }
     }
-    SettingsPage(title = stringResource(section.titleRes), onNavigateBack = onNavigateBack) { scrollState, insets ->
-        when (section) {
-            SettingsSection.APPEARANCE -> AppearanceTabContent(scrollState, insets)
-            SettingsSection.GENERAL -> GeneralTabContent(
-                scrollState, insets, onRequestNotificationPermission, newsRepository, onOpenNewsArticle
-            )
-            SettingsSection.ABOUT -> AboutTabContent(scrollState, insets, onShowLicenses)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsPage(
-    title: String,
-    onNavigateBack: () -> Unit,
-    content: @Composable (ScrollState, PaddingValues) -> Unit
-) {
-    val scrollState = rememberScrollState()
-    val hasScrolled by remember { derivedStateOf { scrollState.value > 0 } }
+    val dockHaze = if (LocalFrostedSurfacesEnabled.current) rememberHazeState() else null
+    val dockInset = NavigationDockHeight + NavigationDockBottomMargin +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val icons = remember { tabs.map { it.icon } }
 
     AsteriaFrostedScaffold(
         showHeaderBackdrop = hasScrolled,
@@ -241,10 +203,12 @@ private fun SettingsPage(
             AsteriaHeader(
                 title = {
                     Text(
-                        text = title,
+                        text = stringResource(currentTab.titleRes),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = { AsteriaBackButton(onNavigateBack) },
@@ -253,14 +217,42 @@ private fun SettingsPage(
         }
     ) { insets ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(
-                Modifier
-                    .widthIn(max = 680.dp)
+            HorizontalPager(
+                state = pagerState,
+                key = { tabs[it].name },
+                modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            ) {
-                content(scrollState, insets)
+                    .then(if (dockHaze != null) Modifier.hazeSource(dockHaze) else Modifier)
+            ) { page ->
+                val pageInsets = PaddingValues(top = insets.calculateTopPadding(), bottom = dockInset)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(
+                        Modifier
+                            .widthIn(max = 560.dp)
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    ) {
+                        val scroll = scrollStates[page]
+                        when (tabs[page]) {
+                            SettingsSection.APPEARANCE -> AppearanceTabContent(scroll, pageInsets)
+                            SettingsSection.GENERAL -> GeneralTabContent(
+                                scroll, pageInsets, onRequestNotificationPermission, newsRepository, onOpenNewsArticle
+                            )
+                            SettingsSection.ABOUT -> AboutTabContent(scroll, pageInsets, onShowLicenses)
+                        }
+                    }
+                }
             }
+            AsteriaBottomNavigation(
+                tabs = tabs.map { stringResource(it.titleRes) },
+                selectedIcons = icons,
+                unselectedIcons = icons,
+                selectedIndex = pagerState.currentPage,
+                onTabSelected = { page -> scope.launch { pagerState.selectTab(page) } },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                tabAnimationsEnabled = false,
+                hazeState = dockHaze
+            )
         }
     }
 }
@@ -276,6 +268,92 @@ private fun Modifier.settingsPageContent(scrollState: ScrollState, insets: Paddi
         )
 
 @Composable
+private fun SettingsSegments(vararg rows: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        rows.forEachIndexed { index, row ->
+            val top = if (index == 0) 20.dp else 4.dp
+            val bottom = if (index == rows.lastIndex) 20.dp else 4.dp
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                color = colors.surfaceContainerHigh.copy(alpha = 0.78f),
+                contentColor = colors.onSurface,
+                border = asteriaOutline(colors.outlineVariant.copy(alpha = 0.72f)),
+                content = row
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, icon: ImageVector) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .semantics { heading() },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SettingsLanguageItem() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val localeManager = remember(context) { context.getSystemService(LocaleManager::class.java) } ?: return
+    val current = localeManager.applicationLocales[0]?.language.orEmpty()
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val systemLanguage = stringResource(R.string.ui_language_system)
+    val languages = remember(systemLanguage) {
+        listOf("" to systemLanguage) + listOf("en", "de", "es").map { tag ->
+            val locale = Locale.forLanguageTag(tag)
+            tag to locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+        }
+    }
+    SettingsItem(
+        icon = Icons.Outlined.Language,
+        title = stringResource(R.string.ui_app_language),
+        description = languages.firstOrNull { it.first == current }?.second ?: systemLanguage,
+        onClick = { pickerOpen = true },
+        showChevron = true
+    )
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text(stringResource(R.string.ui_app_language)) },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    languages.forEach { (tag, name) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(selected = tag == current, role = Role.RadioButton) {
+                                    pickerOpen = false
+                                    localeManager.applicationLocales = LocaleList.forLanguageTags(tag)
+                                }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = tag == current, onClick = null)
+                            Text(name, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickerOpen = false }) { Text(stringResource(R.string.ui_cancel)) }
+            }
+        )
+    }
+}
+
+@Composable
 private fun AppearanceTabContent(scrollState: ScrollState, insets: PaddingValues) {
     val context = LocalContext.current
     val analytics = LocalAnalyticsTracker.current
@@ -287,20 +365,23 @@ private fun AppearanceTabContent(scrollState: ScrollState, insets: PaddingValues
     val enableParallax by bgPrefs.enableParallax.collectAsState(initial = true)
     val seasonalThemes by bgPrefs.seasonalThemes.collectAsState(initial = true)
     val randomInterval by bgPrefs.randomInterval.collectAsState(initial = RandomInterval.ON_LAUNCH)
+    val hyperdriveEnabled by bgPrefs.hyperdriveEnabled.collectAsState(
+        initial = BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_ENABLED
+    )
 
     var showBackgroundDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
     val currentBackground = BackgroundType.fromName(currentBgName)
     val activeSeasonalEvent = remember { SeasonalEvent.on() }
-    val baseBackgroundLabel = if (seasonalThemes && activeSeasonalEvent != null) {
+    val baseBackgroundLabel = if (seasonalThemes && activeSeasonalEvent != null && currentBackground != BackgroundType.NONE) {
         "${activeSeasonalEvent.displayName} (Seasonal Active)"
     } else if (currentBackground == BackgroundType.RANDOM) {
-        "Random (${randomInterval.displayName})"
+        stringResource(R.string.ui_random_background_summary, stringResource(randomInterval.labelRes))
     } else {
-        currentBackground.displayName
+        stringResource(currentBackground.labelRes)
     }
-    val effectiveBackground = if (seasonalThemes && activeSeasonalEvent != null) {
+    val effectiveBackground = if (seasonalThemes && activeSeasonalEvent != null && currentBackground != BackgroundType.NONE) {
         activeSeasonalEvent.backgroundType
     } else {
         currentBackground
@@ -316,48 +397,113 @@ private fun AppearanceTabContent(scrollState: ScrollState, insets: PaddingValues
         modifier = Modifier.settingsPageContent(scrollState, insets),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SectionTitle(title = stringResource(R.string.ui_effects), icon = Icons.Outlined.AutoAwesome)
-        SettingsGroup {
-            SettingsSwitchItem(
-                icon = Icons.Outlined.BlurOn,
-                title = stringResource(R.string.ui_blur),
-                description = stringResource(R.string.ui_blur_subtitle),
-                checked = appearance.frostedSurfaces,
-                onCheckedChange = { enabled ->
-                    coroutineScope.launch { themePrefs.updateFrostedSurfaces(enabled) }
-                }
+        SectionTitle(title = stringResource(R.string.ui_display), icon = Icons.Outlined.Language)
+        val scaleRow: @Composable () -> Unit = {
+            UiScaleSetting(
+                currentScalePercent = appearance.uiScalePercent,
+                onApply = { percent -> coroutineScope.launch { themePrefs.updateUiScalePercent(percent) } }
             )
-            SettingsDivider()
-            SettingsItem(
-                icon = getBackgroundIcon(currentBackground),
-                title = stringResource(R.string.ui_background),
-                description = backgroundSubtitle,
-                showChevron = true,
-                onClick = { showBackgroundDialog = true }
-            )
-            SettingsDivider()
-            SettingsItem(
-                icon = Icons.Outlined.Restore,
-                title = "Reset Appearance",
-                description = "Restore the default theme, frosted surfaces, and background settings",
-                showChevron = true,
-                onClick = { showResetDialog = true }
-            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            SettingsSegments({ SettingsLanguageItem() }, scaleRow)
+        } else {
+            SettingsSegments(scaleRow)
         }
 
         SectionTitle(title = stringResource(R.string.ui_theme), icon = Icons.Outlined.Palette)
         ThemeSelector(
             selectedMode = appearance.mode,
-            dynamicColor = appearance.dynamicColor,
+            colorStyle = appearance.colorStyle,
             onThemeModeChanged = { mode ->
                 analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to mode.name.lowercase(Locale.ROOT)))
                 coroutineScope.launch { themePrefs.updateThemeMode(mode) }
             },
-            onDynamicColorChanged = {
-                analytics.logEvent(AnalyticsEvents.THEME_CHANGED, mapOf(AnalyticsParams.MODE to if (it) "dynamic_on" else "dynamic_off"))
-                coroutineScope.launch { themePrefs.updateDynamicColor(it) }
+            onColorStyleChanged = { style ->
+                analytics.logEvent(
+                    AnalyticsEvents.THEME_CHANGED,
+                    mapOf(AnalyticsParams.MODE to style.name.lowercase(Locale.ROOT))
+                )
+                coroutineScope.launch { themePrefs.updateColorStyle(style) }
             }
         )
+        val colorAccentsRow: @Composable () -> Unit = {
+            SettingsSwitchItem(
+                icon = Icons.Outlined.Palette,
+                title = stringResource(R.string.ui_color_accents),
+                description = stringResource(R.string.ui_color_accents_subtitle),
+                checked = appearance.colorAccents,
+                onCheckedChange = { coroutineScope.launch { themePrefs.updateColorAccents(it) } }
+            )
+        }
+        if (appearance.mode == ThemeMode.LIGHT) {
+            SettingsSegments(colorAccentsRow)
+        } else {
+            SettingsSegments(
+                colorAccentsRow,
+                {
+                    SettingsSwitchItem(
+                        icon = Icons.Outlined.NightsStay,
+                        title = stringResource(R.string.ui_theme_amoled),
+                        description = stringResource(R.string.ui_pure_black_subtitle),
+                        checked = appearance.pureBlack,
+                        onCheckedChange = { coroutineScope.launch { themePrefs.updatePureBlack(it) } }
+                    )
+                }
+            )
+        }
+
+        SectionTitle(title = stringResource(R.string.ui_effects), icon = Icons.Outlined.AutoAwesome)
+        SettingsSegments(
+            {
+                SettingsSwitchItem(
+                    icon = Icons.Outlined.SpaceDashboard,
+                    title = stringResource(R.string.ui_outlines),
+                    description = stringResource(R.string.ui_outlines_subtitle),
+                    checked = appearance.outlines,
+                    onCheckedChange = { coroutineScope.launch { themePrefs.updateOutlines(it) } }
+                )
+            },
+            {
+                SettingsSwitchItem(
+                    icon = Icons.Outlined.BlurOn,
+                    title = stringResource(R.string.ui_blur),
+                    description = stringResource(R.string.ui_blur_subtitle),
+                    checked = appearance.frostedSurfaces,
+                    onCheckedChange = { coroutineScope.launch { themePrefs.updateFrostedSurfaces(it) } }
+                )
+            },
+            {
+                SettingsSwitchItem(
+                    icon = Icons.Outlined.RocketLaunch,
+                    title = stringResource(R.string.ui_hyperdrive),
+                    description = stringResource(R.string.ui_hyperdrive_subtitle),
+                    checked = hyperdriveEnabled,
+                    onCheckedChange = { coroutineScope.launch { bgPrefs.updateHyperdriveEnabled(it) } }
+                )
+            },
+            {
+                SettingsItem(
+                    icon = getBackgroundIcon(currentBackground),
+                    title = stringResource(R.string.ui_background),
+                    description = backgroundSubtitle,
+                    showChevron = true,
+                    onClick = { showBackgroundDialog = true }
+                )
+            }
+        )
+
+        SectionTitle(title = stringResource(R.string.ui_screens), icon = Icons.Outlined.SpaceDashboard)
+        AppearanceScreenSettings(bgPrefs, themePrefs, appearance.showSeasonalGreeting)
+
+        SettingsSegments({
+            SettingsItem(
+                icon = Icons.Outlined.Restore,
+                title = "Reset Appearance",
+                description = "Restore the default display, theme, and effects",
+                showChevron = true,
+                onClick = { showResetDialog = true }
+            )
+        })
     }
 
     if (showBackgroundDialog) {
@@ -399,10 +545,11 @@ private fun AppearanceTabContent(scrollState: ScrollState, insets: PaddingValues
                         analytics.logEvent(AnalyticsEvents.APPEARANCE_RESET)
                         coroutineScope.launch {
                             themePrefs.reset()
-                            bgPrefs.updateBackgroundType(BackgroundType.SPACE.name)
+                            bgPrefs.updateBackgroundType(BackgroundType.DEFAULT.name)
                             bgPrefs.updateEnableParallax(true)
                             bgPrefs.updateSeasonalThemes(true)
                             bgPrefs.updateRandomInterval(RandomInterval.ON_LAUNCH)
+                            bgPrefs.updateHyperdriveEnabled(BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_ENABLED)
                             showResetDialog = false
                         }
                     }
@@ -417,6 +564,40 @@ private fun AppearanceTabContent(scrollState: ScrollState, insets: PaddingValues
             }
         )
     }
+}
+
+@Composable
+private fun AppearanceScreenSettings(
+    bgPrefs: BackgroundPreferencesRepository,
+    themePrefs: ThemePreferencesRepository,
+    showSeasonalGreeting: Boolean
+) {
+    val showSpaceNewsOnHome by bgPrefs.showSpaceNewsOnHome.collectAsState(initial = true)
+    val analytics = LocalAnalyticsTracker.current
+    val scope = rememberCoroutineScope()
+    SettingsSegments(
+        {
+            SettingsSwitchItem(
+                icon = Icons.Outlined.AutoAwesome,
+                title = stringResource(R.string.ui_greeting),
+                description = stringResource(R.string.ui_greeting_subtitle),
+                checked = showSeasonalGreeting,
+                onCheckedChange = { scope.launch { themePrefs.updateShowSeasonalGreeting(it) } }
+            )
+        },
+        {
+            SettingsSwitchItem(
+                icon = Icons.Outlined.Newspaper,
+                title = stringResource(R.string.ui_home_news),
+                description = stringResource(R.string.ui_home_news_subtitle),
+                checked = showSpaceNewsOnHome,
+                onCheckedChange = { enabled ->
+                    analytics.logEvent(AnalyticsEvents.HOME_SPACE_NEWS_TOGGLED, mapOf(AnalyticsParams.ENABLED to enabled))
+                    scope.launch { bgPrefs.updateShowSpaceNewsOnHome(enabled) }
+                }
+            )
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -441,8 +622,6 @@ private fun GeneralTabContent(
     val excludedNewsSources by newsPrefs.excludedSources.collectAsState(initial = emptySet())
     val backgroundPrefs = remember { BackgroundPreferencesRepository(context) }
     val analytics = LocalAnalyticsTracker.current
-    val hyperdriveThreshold by backgroundPrefs.hyperdriveThresholdMinutes.collectAsState(initial = 1)
-    val showSpaceNewsOnHome by backgroundPrefs.showSpaceNewsOnHome.collectAsState(initial = true)
     var showTimePicker by remember { mutableStateOf(false) }
     var showNewsSources by rememberSaveable { mutableStateOf(false) }
 
@@ -540,27 +719,7 @@ private fun GeneralTabContent(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
-        SectionTitle(title = "Home Feed", icon = Icons.Outlined.Newspaper)
-        SettingsGroup {
-            SettingsSwitchItem(
-                icon = Icons.Outlined.Newspaper,
-                title = "Space News on Home",
-                description = "Show latest spaceflight headlines below the daily picture",
-                checked = showSpaceNewsOnHome,
-                onCheckedChange = { enabled ->
-                    analytics.logEvent(
-                        AnalyticsEvents.HOME_SPACE_NEWS_TOGGLED,
-                        mapOf(AnalyticsParams.ENABLED to enabled)
-                    )
-                    coroutineScope.launch {
-                        backgroundPrefs.updateShowSpaceNewsOnHome(enabled)
-                    }
-                }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        SectionTitle(title = "ISS & Pinned Launch Settings", icon = Icons.Outlined.RocketLaunch)
+        SectionTitle(title = "Satellite & Pinned Launch Settings", icon = Icons.Outlined.RocketLaunch)
         SettingsGroup {
             val autoRemovePinned by backgroundPrefs.autoRemovePinnedLaunches.collectAsState(initial = false)
             val widgetInterval by backgroundPrefs.issWidgetUpdateIntervalHours.collectAsState(initial = 1)
@@ -582,8 +741,8 @@ private fun GeneralTabContent(
             Box {
                 SettingsItem(
                     icon = Icons.Outlined.Build,
-                    title = "ISS Widget Refresh Rate",
-                    description = "Update background ISS location every $widgetInterval hour(s)",
+                    title = "Satellite Widget Refresh Rate",
+                    description = "Update background satellite location every $widgetInterval hour(s)",
                     onClick = { showIntervalDropdown = true },
                     trailingContent = {
                         FilledTonalButton(onClick = { showIntervalDropdown = true }) {
@@ -632,25 +791,6 @@ private fun GeneralTabContent(
                     }
                 )
             }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        SectionTitle(title = "Launch Alerts", icon = Icons.Outlined.Settings)
-        SettingsGroup {
-            SettingsItem(
-                icon = Icons.Outlined.RocketLaunch,
-                title = "Hyperdrive Threshold",
-                description = "T-minus $hyperdriveThreshold minute(s) before launch",
-                trailingContent = {
-                    Slider(
-                        value = hyperdriveThreshold.toFloat(),
-                        onValueChange = { coroutineScope.launch { backgroundPrefs.updateHyperdriveThresholdMinutes(it.toInt()) } },
-                        valueRange = 1f..120f,
-                        steps = 118,
-                        modifier = Modifier.width(120.dp)
-                    )
-                }
-            )
         }
     }
 
@@ -713,13 +853,51 @@ private fun AboutTabContent(
 ) {
     val context = LocalContext.current
     val analytics = LocalAnalyticsTracker.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val backgroundPreferences = remember(context) { BackgroundPreferencesRepository(context) }
     var showDebugDialog by remember { mutableStateOf(false) }
+    var showMatrixDialog by rememberSaveable { mutableStateOf(false) }
     var tapCount by remember { mutableIntStateOf(0) }
     var lastTapTime by remember { mutableLongStateOf(0L) }
     val heroShape = remember { RoundedCornerShape(20.dp) }
 
     if (showDebugDialog) {
         DebugMenuDialog(onDismiss = { showDebugDialog = false })
+    }
+    LaunchedEffect(tapCount) {
+        if (tapCount == 0) return@LaunchedEffect
+        delay(1500)
+        if (tapCount == 3) {
+            showDebugDialog = true
+            analytics.logEvent(AnalyticsEvents.DEBUG_MENU_UNLOCKED)
+        }
+        tapCount = 0
+    }
+    if (showMatrixDialog) {
+        AlertDialog(
+            onDismissRequest = { showMatrixDialog = false },
+            title = { Text(stringResource(R.string.ui_matrix_choice_title)) },
+            text = { Text(stringResource(R.string.ui_matrix_choice_message)) },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBE123C), contentColor = Color.White),
+                    onClick = {
+                        showMatrixDialog = false
+                        scope.launch { backgroundPreferences.unlockMatrixBackground() }
+                    }
+                ) { Text(stringResource(R.string.ui_matrix_red_pill)) }
+            },
+            dismissButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8), contentColor = Color.White),
+                    onClick = {
+                        showMatrixDialog = false
+                        scope.launch { backgroundPreferences.forgetMatrixBackground() }
+                    }
+                ) { Text(stringResource(R.string.ui_matrix_blue_pill)) }
+            }
+        )
     }
 
     Column(
@@ -766,18 +944,10 @@ private fun AboutTabContent(
                             tapCount = 1
                         }
                         lastTapTime = now
-                        if (tapCount >= 3) {
+                        if (tapCount == 4) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (tapCount >= 7) {
                             tapCount = 0
-                            showDebugDialog = true
-                            analytics.logEvent(AnalyticsEvents.DEBUG_MENU_UNLOCKED)
-                            Toast.makeText(context, "Developer Debug Menu unlocked", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val remaining = 3 - tapCount
-                            Toast.makeText(
-                                context,
-                                "Tap $remaining more time${if (remaining > 1) "s" else ""} to open Debug Menu",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            showMatrixDialog = true
                         }
                     },
                     shape = RoundedCornerShape(50),

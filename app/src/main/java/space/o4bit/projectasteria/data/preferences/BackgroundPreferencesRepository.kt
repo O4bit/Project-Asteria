@@ -1,6 +1,7 @@
 package space.o4bit.projectasteria.data.preferences
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -11,33 +12,72 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import space.o4bit.projectasteria.ui.components.BackgroundType
 import space.o4bit.projectasteria.ui.components.RandomInterval
 
-val Context.backgroundDataStore: DataStore<Preferences> by preferencesDataStore(name = "background_preferences")
+private val BACKGROUND_TYPE_KEY = stringPreferencesKey("background_type")
+private val MATRIX_UNLOCKED_KEY = booleanPreferencesKey("matrix_background_unlocked")
+private val LAST_RANDOM_BACKGROUND_KEY = stringPreferencesKey("last_random_background")
+private val retiredBackgroundNames = setOf("STARRY", "NEBULA_FLOW", "SIGNAL_RAIN")
+
+private object BackgroundNameMigration : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        currentData[BACKGROUND_TYPE_KEY]?.let(retiredBackgroundNames::contains) == true
+
+    override suspend fun migrate(currentData: Preferences): Preferences {
+        val saved = currentData[BACKGROUND_TYPE_KEY] ?: return currentData
+        return currentData.toMutablePreferences().apply {
+            this[BACKGROUND_TYPE_KEY] = BackgroundType.fromName(saved).name
+            if (saved == "SIGNAL_RAIN") this[MATRIX_UNLOCKED_KEY] = true
+        }
+    }
+
+    override suspend fun cleanUp() = Unit
+}
+
+val Context.backgroundDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "background_preferences",
+    produceMigrations = { listOf(BackgroundNameMigration) }
+)
+
+internal data class BackgroundShufflePreferences(
+    val matrixUnlocked: Boolean,
+    val previousLaunch: BackgroundType?
+)
 
 class BackgroundPreferencesRepository(private val context: Context) {
     companion object {
-        private val BACKGROUND_TYPE_KEY = stringPreferencesKey("background_type")
         private val ENABLE_PARALLAX_KEY = booleanPreferencesKey("enable_parallax")
         private val SEASONAL_THEMES_KEY = booleanPreferencesKey("seasonal_themes")
         private val RANDOM_INTERVAL_KEY = stringPreferencesKey("random_interval")
-        private val HYPERDRIVE_THRESHOLD_MINUTES_KEY = stringPreferencesKey("hyperdrive_threshold_minutes")
+        private val HYPERDRIVE_ENABLED_KEY = booleanPreferencesKey("hyperdrive_enabled")
         private val ISS_WIDGET_UPDATE_INTERVAL_HOURS_KEY = intPreferencesKey("iss_widget_update_interval_hours")
         private val PINNED_LAUNCH_IDS_KEY = stringSetPreferencesKey("pinned_launch_ids")
         private val ORDERED_PINNED_LAUNCH_IDS_KEY = stringPreferencesKey("ordered_pinned_launch_ids")
         private val AUTO_REMOVE_PINNED_LAUNCHES_KEY = booleanPreferencesKey("auto_remove_pinned_launches")
         private val NEVER_ASK_REMOVE_PINNED_KEY = booleanPreferencesKey("never_ask_remove_pinned")
         private val SHOW_SPACE_NEWS_ON_HOME_KEY = booleanPreferencesKey("show_space_news_on_home")
-        const val DEFAULT_BACKGROUND_TYPE = "SPACE"
+        const val DEFAULT_BACKGROUND_TYPE = "CIRCLES"
         const val DEFAULT_ENABLE_PARALLAX = true
         const val DEFAULT_SEASONAL_THEMES = true
-        const val DEFAULT_HYPERDRIVE_THRESHOLD_MINUTES = 1
+        const val DEFAULT_HYPERDRIVE_ENABLED = true
         const val DEFAULT_ISS_WIDGET_UPDATE_INTERVAL_HOURS = 1
         const val DEFAULT_SHOW_SPACE_NEWS_ON_HOME = true
     }
 
     val backgroundType: Flow<String> = context.backgroundDataStore.data.map { preferences ->
         preferences[BACKGROUND_TYPE_KEY] ?: DEFAULT_BACKGROUND_TYPE
+    }
+
+    val matrixBackgroundUnlocked: Flow<Boolean> = context.backgroundDataStore.data.map { preferences ->
+        preferences[MATRIX_UNLOCKED_KEY] ?: false
+    }
+
+    internal val shufflePreferences: Flow<BackgroundShufflePreferences> = context.backgroundDataStore.data.map { preferences ->
+        BackgroundShufflePreferences(
+            matrixUnlocked = preferences[MATRIX_UNLOCKED_KEY] ?: false,
+            previousLaunch = preferences[LAST_RANDOM_BACKGROUND_KEY]?.let { BackgroundType.fromName(it) }
+        )
     }
 
     val enableParallax: Flow<Boolean> = context.backgroundDataStore.data.map { preferences ->
@@ -52,8 +92,8 @@ class BackgroundPreferencesRepository(private val context: Context) {
         RandomInterval.fromString(preferences[RANDOM_INTERVAL_KEY])
     }
 
-    val hyperdriveThresholdMinutes: Flow<Int> = context.backgroundDataStore.data.map { preferences ->
-        preferences[HYPERDRIVE_THRESHOLD_MINUTES_KEY]?.toIntOrNull() ?: DEFAULT_HYPERDRIVE_THRESHOLD_MINUTES
+    val hyperdriveEnabled: Flow<Boolean> = context.backgroundDataStore.data.map { preferences ->
+        preferences[HYPERDRIVE_ENABLED_KEY] ?: DEFAULT_HYPERDRIVE_ENABLED
     }
 
     val issWidgetUpdateIntervalHours: Flow<Int> = context.backgroundDataStore.data.map { preferences ->
@@ -94,6 +134,28 @@ class BackgroundPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun unlockMatrixBackground() {
+        context.backgroundDataStore.edit { preferences ->
+            preferences[MATRIX_UNLOCKED_KEY] = true
+            preferences[BACKGROUND_TYPE_KEY] = BackgroundType.MATRIX.name
+        }
+    }
+
+    suspend fun forgetMatrixBackground() {
+        context.backgroundDataStore.edit { preferences ->
+            preferences.remove(MATRIX_UNLOCKED_KEY)
+            if (preferences[BACKGROUND_TYPE_KEY] == BackgroundType.MATRIX.name) {
+                preferences[BACKGROUND_TYPE_KEY] = DEFAULT_BACKGROUND_TYPE
+            }
+        }
+    }
+
+    internal suspend fun rememberRandomBackgroundForLaunch(background: BackgroundType) {
+        context.backgroundDataStore.edit { preferences ->
+            preferences[LAST_RANDOM_BACKGROUND_KEY] = background.name
+        }
+    }
+
     suspend fun updateEnableParallax(enabled: Boolean) {
         context.backgroundDataStore.edit { preferences ->
             preferences[ENABLE_PARALLAX_KEY] = enabled
@@ -112,9 +174,9 @@ class BackgroundPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateHyperdriveThresholdMinutes(minutes: Int) {
+    suspend fun updateHyperdriveEnabled(enabled: Boolean) {
         context.backgroundDataStore.edit { preferences ->
-            preferences[HYPERDRIVE_THRESHOLD_MINUTES_KEY] = minutes.toString()
+            preferences[HYPERDRIVE_ENABLED_KEY] = enabled
         }
     }
 

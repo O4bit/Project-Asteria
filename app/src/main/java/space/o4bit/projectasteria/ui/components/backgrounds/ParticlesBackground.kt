@@ -56,7 +56,7 @@ fun ParticlesBackground(
                     lastFrameMs = frameMs
                     return@withInfiniteAnimationFrameMillis
                 }
-                if (frameMs - lastFrameMs < BACKGROUND_FRAME_INTERVAL_MS) return@withInfiniteAnimationFrameMillis
+                if (frameMs <= lastFrameMs) return@withInfiniteAnimationFrameMillis
                 val delta = (frameMs - lastFrameMs).coerceIn(0L, 64L).toFloat()
                 lastFrameMs = frameMs
                 currentSpeed += (targetSpeedState.floatValue - currentSpeed) * (delta / 1000f) * 2.5f

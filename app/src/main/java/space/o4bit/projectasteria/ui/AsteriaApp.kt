@@ -3,7 +3,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,7 +17,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.geometry.Offset
-import kotlin.math.absoluteValue
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -74,13 +72,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import kotlin.random.Random
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -146,8 +147,10 @@ import space.o4bit.projectasteria.ui.components.settings.AsteriaBottomNavigation
 import space.o4bit.projectasteria.ui.components.settings.NavigationDockBottomMargin
 import space.o4bit.projectasteria.ui.components.settings.NavigationDockHeight
 import space.o4bit.projectasteria.ui.navigation.AsteriaNavGraph
+import space.o4bit.projectasteria.ui.navigation.selectTab
 import space.o4bit.projectasteria.ui.theme.SeasonalEvent
 import space.o4bit.projectasteria.ui.theme.LocalFrostedSurfacesEnabled
+import space.o4bit.projectasteria.ui.theme.LocalSeasonalGreetingEnabled
 import space.o4bit.projectasteria.ui.viewmodels.ApodUiState
 import space.o4bit.projectasteria.ui.viewmodels.ApodViewModel
 import space.o4bit.projectasteria.ui.viewmodels.LaunchUiState
@@ -207,6 +210,9 @@ fun AsteriaApp(
         { pagerState.isScrollInProgress || scrollObserver.hasRecentMovement }
     }
     val navOffset = remember { mutableStateOf(0f) }
+    val dockHiddenForApod by remember(pagerState, navOffset) {
+        derivedStateOf { pagerState.currentPage == MainTab.APOD.ordinal && navOffset.value >= 1f }
+    }
     val settingsReturnNonce = remember { mutableIntStateOf(0) }
     val analytics = remember(application) { application.analyticsTracker }
     val backdropHazeState = if (LocalFrostedSurfacesEnabled.current) rememberHazeState() else null
@@ -252,7 +258,35 @@ fun AsteriaApp(
         viewModel(factory = LaunchViewModel.Factory(launchRepository, backgroundPrefs))
     val apodState by apodViewModel.uiState.collectAsStateWithLifecycle()
     val launchSpeedMultiplier by launchViewModel.launchSpeedMultiplier.collectAsStateWithLifecycle()
-    val backgroundTypeName by backgroundPrefs.backgroundType.collectAsStateWithLifecycle(initialValue = BackgroundType.SPACE.name)
+    val hyperdriveEnabled by backgroundPrefs.hyperdriveEnabled.collectAsStateWithLifecycle(
+        initialValue = BackgroundPreferencesRepository.DEFAULT_HYPERDRIVE_ENABLED
+    )
+    var burstHyperdriveActive by remember { mutableStateOf(false) }
+    var hyperdriveBurstNonce by remember { mutableLongStateOf(0L) }
+    var hyperdrivePulse by remember { mutableLongStateOf(0L) }
+    val effectiveSpeedMultiplier = if (burstHyperdriveActive) 15f else launchSpeedMultiplier
+    LaunchedEffect(hyperdriveBurstNonce) {
+        if (hyperdriveBurstNonce > 0L) {
+            burstHyperdriveActive = true
+            hyperdrivePulse = System.currentTimeMillis()
+            delay(4_500L)
+            burstHyperdriveActive = false
+        }
+    }
+    LaunchedEffect(hyperdriveEnabled) {
+        if (!hyperdriveEnabled) {
+            burstHyperdriveActive = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(Random.nextLong(35_000L, 95_000L))
+            burstHyperdriveActive = true
+            hyperdrivePulse = System.currentTimeMillis()
+            delay(Random.nextLong(4_000L, 6_500L))
+            burstHyperdriveActive = false
+        }
+    }
+    val backgroundTypeName by backgroundPrefs.backgroundType.collectAsStateWithLifecycle(initialValue = BackgroundType.DEFAULT.name)
     val backgroundType = BackgroundType.fromName(backgroundTypeName)
     val mainTabsHintShown by uiHintsPrefs.mainTabsHintShown.collectAsStateWithLifecycle(initialValue = false)
     val excludedNewsSources by application.newsPreferences.excludedSources.collectAsStateWithLifecycle(initialValue = emptySet())
@@ -355,7 +389,7 @@ fun AsteriaApp(
                 else -> null
             }
             if (target != null) {
-                pagerState.animateScrollToPage(target.ordinal)
+                pagerState.selectTab(target.ordinal)
             }
             onTargetTabHandled()
         }
@@ -372,9 +406,10 @@ fun AsteriaApp(
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedBackground(
             type = backgroundType,
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollObserver),
-            launchSpeedMultiplier = launchSpeedMultiplier,
-            pauseMotion = pauseBackgroundMotion
+            modifier = Modifier.fillMaxSize(),
+            launchSpeedMultiplier = effectiveSpeedMultiplier,
+            pauseMotion = { false },
+            completionPulse = hyperdrivePulse
         ) {
         AsteriaNavGraph(
             navController = navController,
@@ -382,12 +417,21 @@ fun AsteriaApp(
             solarSystemRepository = solarSystemRepository,
             spaceNewsRepository = spaceNewsRepository,
             currentApodPicture = currentApodPicture,
-            onRequestNotificationPermission = onRequestNotificationPermission
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onBackToPrimaryTab = {
+                if (pagerState.currentPage == MainTab.APOD.ordinal) {
+                    false
+                } else {
+                    scope.launch { pagerState.selectTab(MainTab.APOD.ordinal) }
+                    true
+                }
+            }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                     HorizontalPager(
                         state = pagerState,
                         userScrollEnabled = true,
+                        key = { MainTab.entries[it].name },
                         modifier = Modifier
                             .fillMaxSize()
                             .then(backdropHazeState?.let { Modifier.hazeSource(it) } ?: Modifier)
@@ -399,7 +443,7 @@ fun AsteriaApp(
                                     latestNews = latestNews,
                                     onNewsClick = {
                                         scope.launch {
-                                            pagerState.animateScrollToPage(MainTab.NEWS.ordinal)
+                                            pagerState.selectTab(MainTab.NEWS.ordinal)
                                         }
                                     },
                                     onNewsArticleClick = { cacheKey ->
@@ -413,6 +457,7 @@ fun AsteriaApp(
                                         navController.navigate("news_detail/${android.net.Uri.encode(cacheKey)}")
                                     },
                                     onSettingsClick = { navController.navigate("settings") },
+                                    onLogoSpin = { hyperdriveBurstNonce += 1L },
                                     onHistoryClick  = { navController.navigate("history") },
                                     onFavoritesClick = { navController.navigate("history?favorites=true") },
                                     onCardClick = {
@@ -514,7 +559,7 @@ fun AsteriaApp(
                                     )
                             }
                     }
-                    if (!mainTabsHintShown) {
+                    if (!mainTabsHintShown && !dockHiddenForApod) {
                         SwipeHintOverlay(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -522,38 +567,30 @@ fun AsteriaApp(
                             text = "Swipe to change tabs"
                         )
                     }
-                    val navOffsetState = LocalNavOffset.current
-                    AsteriaBottomNavigation(
-                        tabs = tabTitles,
-                        selectedIcons = selectedIcons,
-                        unselectedIcons = unselectedIcons,
-                        selectedIndex = pagerState.currentPage,
-                        hazeState = backdropHazeState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .graphicsLayer {
-                                val offset = navOffsetState.value
-                                translationY = offset * (size.height + 40.dp.toPx())
-                                alpha = (1f - offset * 1.15f).coerceIn(0f, 1f)
-                            },
-                        onTabSelected = { index ->
-                            val selectedTab = MainTab.entries.getOrElse(index) { MainTab.APOD }
-                            analytics.logEvent(
-                                AnalyticsEvents.TAB_SELECTED,
-                                mapOf(AnalyticsParams.TAB_NAME to selectedTab.name.lowercase())
-                            )
-                            scope.launch {
-                                if ((index - pagerState.currentPage).absoluteValue == 1) {
-                                    pagerState.animateScrollToPage(
-                                        page = index,
-                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                    )
-                                } else {
-                                    pagerState.scrollToPage(index)
-                                }
+                    if (!dockHiddenForApod) {
+                        AsteriaBottomNavigation(
+                            tabs = tabTitles,
+                            selectedIcons = selectedIcons,
+                            unselectedIcons = unselectedIcons,
+                            selectedIndex = pagerState.currentPage,
+                            hazeState = backdropHazeState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .graphicsLayer {
+                                    val offset = if (pagerState.currentPage == MainTab.APOD.ordinal) navOffset.value else 0f
+                                    translationY = offset * (size.height + 40.dp.toPx())
+                                    alpha = (1f - offset * 1.15f).coerceIn(0f, 1f)
+                                },
+                            onTabSelected = { index ->
+                                val selectedTab = MainTab.entries.getOrElse(index) { MainTab.APOD }
+                                analytics.logEvent(
+                                    AnalyticsEvents.TAB_SELECTED,
+                                    mapOf(AnalyticsParams.TAB_NAME to selectedTab.name.lowercase())
+                                )
+                                scope.launch { pagerState.selectTab(index) }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
         }
     }   
@@ -573,6 +610,7 @@ private fun ApodTab(
     onNewsClick: () -> Unit = {},
     onNewsArticleClick: (String) -> Unit = {},
     onSettingsClick: () -> Unit,
+    onLogoSpin: () -> Unit = {},
     onHistoryClick: () -> Unit,
     onFavoritesClick: () -> Unit,
     onCardClick: () -> Unit,
@@ -628,8 +666,9 @@ private fun ApodTab(
         )
     }
     val seasonalThemes by bgPrefs.seasonalThemes.collectAsStateWithLifecycle(initialValue = true)
-    val seasonalGreeting = remember(seasonalThemes) {
-        if (seasonalThemes) SeasonalEvent.on()?.greetingFor() else null
+    val showSeasonalGreeting = LocalSeasonalGreetingEnabled.current
+    val seasonalGreeting = remember(seasonalThemes, showSeasonalGreeting) {
+        if (seasonalThemes && showSeasonalGreeting) SeasonalEvent.on()?.greetingFor() else null
     }
     Scaffold(
         containerColor = Color.Transparent,
@@ -651,7 +690,7 @@ private fun ApodTab(
                 AsteriaHeader(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AnimatedSatelliteEasterEgg()
+                            AnimatedSatelliteEasterEgg(onSpin = onLogoSpin)
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
                                 AsteriaTopBarTitle(text = "Project Asteria")
@@ -966,7 +1005,7 @@ private fun SplashOverlay(
     }
 }
 @Composable
-fun AnimatedSatelliteEasterEgg() {
+fun AnimatedSatelliteEasterEgg(onSpin: () -> Unit = {}) {
     val context = LocalContext.current
     val analytics = LocalAnalyticsTracker.current
     var clickCount by remember { mutableStateOf(0) }
@@ -1044,6 +1083,7 @@ fun AnimatedSatelliteEasterEgg() {
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null
             ) {
+                onSpin()
                 scope.launch {
                     rotation.animateTo(
                         targetValue = rotation.value + 360f,

@@ -1,4 +1,6 @@
 package space.o4bit.projectasteria.ui.navigation
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -20,14 +22,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import android.net.Uri
+import space.o4bit.projectasteria.R
 import space.o4bit.projectasteria.data.model.AstronomyPicture
 import space.o4bit.projectasteria.data.model.EnhancedAstronomyPicture
 import space.o4bit.projectasteria.data.repository.SolarSystemRepository
@@ -44,7 +54,6 @@ import space.o4bit.projectasteria.ui.components.NewsDetailScreen
 import space.o4bit.projectasteria.ui.components.OssLicensesScreen
 import space.o4bit.projectasteria.ui.components.SettingsScreen
 import space.o4bit.projectasteria.ui.components.SettingsSection
-import space.o4bit.projectasteria.ui.components.SettingsSectionScreen
 import space.o4bit.projectasteria.ui.components.SpaceNewsScreen
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,6 +73,31 @@ private fun pageExit(toScale: Float, fadeDurationMs: Int, motionEnabled: Boolean
         scaleOut(tween(PAGE_TRANSITION_MS, easing = FastOutSlowInEasing), targetScale = toScale) +
             fadeOut(tween(fadeDurationMs, easing = FastOutLinearInEasing))
 
+@Composable
+private fun ConfirmExitAtRoot(navController: NavHostController, onBackToPrimaryTab: () -> Boolean) {
+    val activity = LocalActivity.current ?: return
+    val entry by navController.currentBackStackEntryAsState()
+    val atRoot = entry?.destination?.route == "main"
+    var showConfirmation by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = atRoot && !showConfirmation) {
+        if (!onBackToPrimaryTab()) showConfirmation = true
+    }
+    if (atRoot && showConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showConfirmation = false },
+            title = { Text(stringResource(R.string.ui_quit_title)) },
+            text = { Text(stringResource(R.string.ui_quit_message)) },
+            confirmButton = {
+                Button(onClick = { activity.finish() }) { Text(stringResource(R.string.ui_quit_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmation = false }) { Text(stringResource(R.string.ui_cancel)) }
+            }
+        )
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AsteriaNavGraph(
@@ -73,6 +107,7 @@ fun AsteriaNavGraph(
     spaceNewsRepository: SpaceNewsRepository? = null,
     currentApodPicture: () -> EnhancedAstronomyPicture?,
     onRequestNotificationPermission: () -> Unit = {},
+    onBackToPrimaryTab: () -> Boolean,
     mainContent: @Composable () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -98,6 +133,19 @@ fun AsteriaNavGraph(
             previousRoute = currentRoute
         }
     }
+    val settingsContent: @Composable (SettingsSection) -> Unit = { initialSection ->
+        SettingsScreen(
+            onNavigateBack = { navController.popBackStack() },
+            onShowLicenses = { navController.navigate("licenses") },
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            newsRepository = spaceNewsRepository,
+            onOpenNewsArticle = { cacheKey ->
+                navController.navigate("news_detail/${Uri.encode(cacheKey)}")
+            },
+            initialSection = initialSection
+        )
+    }
+    ConfirmExitAtRoot(navController, onBackToPrimaryTab)
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
             NavHost(
@@ -117,10 +165,7 @@ fun AsteriaNavGraph(
                 }
                 composable("settings") {
                     CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                        SettingsScreen(
-                            onNavigateBack = { navController.popBackStack() },
-                            onOpenSection = { navController.navigate("settings/${it.name}") }
-                        )
+                        settingsContent(SettingsSection.APPEARANCE)
                     }
                 }
                 composable(
@@ -131,16 +176,7 @@ fun AsteriaNavGraph(
                         it.name == entry.arguments?.getString("section")
                     } ?: return@composable
                     CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                        SettingsSectionScreen(
-                            section = section,
-                            onNavigateBack = { navController.popBackStack() },
-                            onShowLicenses = { navController.navigate("licenses") },
-                            onRequestNotificationPermission = onRequestNotificationPermission,
-                            newsRepository = spaceNewsRepository,
-                            onOpenNewsArticle = { cacheKey ->
-                                navController.navigate("news_detail/${Uri.encode(cacheKey)}")
-                            }
-                        )
+                        settingsContent(section)
                     }
                 }
                 composable(

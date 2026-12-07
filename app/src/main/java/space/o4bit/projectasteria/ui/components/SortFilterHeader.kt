@@ -1,28 +1,34 @@
 package space.o4bit.projectasteria.ui.components
 
+import space.o4bit.projectasteria.ui.theme.asteriaOutline
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -48,17 +55,30 @@ fun SortFilterHeader(
     hazardousFilterSelected: Boolean? = null,
     onToggleHazardousFilter: (() -> Unit)? = null
 ) {
+    val hazeState = LocalScreenHazeState.current
+    val headerShape = RoundedCornerShape(50)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .then(
+                if (hazeState != null) {
+                    Modifier.asteriaFloatingGlass(
+                        hazeState = hazeState,
+                        shape = headerShape,
+                        shadowElevation = 6.dp
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        shape = headerShape,
+        color = if (hazeState != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (hazeState != null) null else BorderStroke(
             0.8.dp,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         ),
-        tonalElevation = 1.dp
+        tonalElevation = if (hazeState != null) 0.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
@@ -106,66 +126,135 @@ fun <T> SortOptionBottomSheet(
     selectedOption: T,
     getOptionLabel: @Composable (T) -> String,
     onOptionSelected: (T) -> Unit,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    getOptionIcon: ((T) -> ImageVector)? = null
 ) {
+    AsteriaChoiceSheet(title = stringResource(R.string.ui_sort_by), onDismissRequest = onDismissRequest) {
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false).selectableGroup(),
+            contentPadding = PaddingValues(bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            itemsIndexed(options, contentType = { _, _ -> "sort-option" }) { index, option ->
+                AsteriaChoiceRow(
+                    title = getOptionLabel(option),
+                    selected = option == selectedOption,
+                    icon = getOptionIcon?.invoke(option),
+                    first = index == 0,
+                    last = index == options.lastIndex,
+                    onClick = {
+                        onOptionSelected(option)
+                        onDismissRequest()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AsteriaChoiceSheet(
+    title: String,
+    onDismissRequest: () -> Unit,
+    sheetGesturesEnabled: Boolean = true,
+    headerAction: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = rememberModalBottomSheetState(),
-        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
-        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetGesturesEnabled = sheetGesturesEnabled,
+        scrimColor = colors.scrim.copy(alpha = 0.42f),
         containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = colors.onSurface,
         dragHandle = null
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+            border = asteriaOutline(colors.outlineVariant.copy(alpha = 0.58f)),
             shadowElevation = 8.dp,
             modifier = Modifier
-                .fillMaxWidth()
-                .wrapContentWidth(Alignment.CenterHorizontally)
+                .align(Alignment.CenterHorizontally)
                 .widthIn(max = 560.dp)
-                .navigationBarsPadding()
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp, horizontal = 8.dp)
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.ui_sort_by),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                Column(Modifier.selectableGroup()) {
-                    options.forEach { option ->
-                        val isSelected = option == selectedOption
-                        ListItem(
-                            leadingContent = { RadioButton(selected = isSelected, onClick = null) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.selectable(
-                                selected = isSelected,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    onOptionSelected(option)
-                                    onDismissRequest()
-                                }
-                            )
-                        ) {
-                            Text(
-                                text = getOptionLabel(option),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    headerAction()
+                    FilledTonalIconButton(onClick = onDismissRequest) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.ui_close))
                     }
                 }
+                content()
             }
+        }
+    }
+}
+
+@Composable
+internal fun AsteriaChoiceRow(
+    title: String,
+    selected: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    description: String? = null,
+    supportingLabel: String? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (selected) colors.onPrimaryContainer else colors.onSurface
+    val secondary = if (selected) foreground else colors.onSurfaceVariant
+    val upperCorner = if (first) 16.dp else 4.dp
+    val lowerCorner = if (last) 16.dp else 4.dp
+    val shape = RoundedCornerShape(
+        topStart = upperCorner,
+        topEnd = upperCorner,
+        bottomStart = lowerCorner,
+        bottomEnd = lowerCorner
+    )
+    Surface(
+        shape = shape,
+        color = if (selected) colors.primaryContainer else colors.surfaceContainer,
+        contentColor = foreground,
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = secondary)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                if (description != null) Text(description, style = MaterialTheme.typography.bodyMedium, color = secondary)
+                if (supportingLabel != null) Text(supportingLabel, style = MaterialTheme.typography.labelMedium, color = secondary)
+            }
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                colors = RadioButtonDefaults.colors(selectedColor = foreground, unselectedColor = secondary)
+            )
         }
     }
 }

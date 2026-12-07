@@ -34,12 +34,13 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/iss_widget_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="ISS Tracker"
+                    android:text="Satellite Tracker"
                     android:textColor="@color/m3e_widget_on_surface"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -71,12 +72,22 @@
                 android:textStyle="bold" />
 
             <ImageView
+                android:id="@+id/iss_widget_btn_config"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/launch_widget_btn_bg"
+                android:contentDescription="Configure tracked satellite"
+                android:padding="5dp"
+                android:src="@drawable/ic_settings_widget_24" />
+
+            <ImageView
                 android:id="@+id/iss_widget_btn_refresh"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/launch_widget_btn_bg"
-                android:contentDescription="Refresh ISS position"
+                android:contentDescription="Refresh satellite position"
                 android:padding="5dp"
                 android:src="@drawable/ic_refresh_24" />
         </LinearLayout>
